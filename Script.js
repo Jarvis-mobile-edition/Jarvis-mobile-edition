@@ -321,13 +321,74 @@
     }
   }
 
+  // OpenRouter image models use the dedicated Images API, not chat/completions.
+  // The older chat-completions path caused stale/unsupported model errors.
   async function callGeminiImageEditOrGen(model, parts, systemInstruction, timeoutMs) {
-    var messages = openRouterMessages([{ role: 'user', parts: parts }], systemInstruction);
-    var result = await openRouterRequest(model, messages, timeoutMs || 90000, ['image', 'text']);
-    if (!result.generatedImages.length) {
-      throw new Error('The selected OpenRouter model did not return an image. Choose a model that explicitly supports image generation/output.');
+    var cleanKey = (API_KEY || '').trim();
+    if (!cleanKey) throw new Error('OpenRouter API key is missing. Tap Settings → Update OpenRouter API Key.');
+
+    var promptParts = [];
+    var inputReferences = [];
+    (parts || []).forEach(function (part) {
+      if (part && typeof part.text === 'string' && part.text.trim()) {
+        promptParts.push(part.text.trim());
+      }
+      var inline = part && (part.inlineData || part.inline_data);
+      if (inline && inline.data) {
+        var mime = inline.mimeType || inline.mime_type || 'image/jpeg';
+        inputReferences.push('data:' + mime + ';base64,' + inline.data);
+      }
+    });
+
+    var prompt = promptParts.join('\n\n').trim();
+    if (!prompt) prompt = 'Create an image based on the provided instructions.';
+    if (systemInstruction) prompt = systemInstruction + '\n\n' + prompt;
+
+    var payload = { model: model, prompt: prompt };
+    if (inputReferences.length) payload.input_references = inputReferences;
+
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 120000) : null;
+    try {
+      var options = {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + cleanKey,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': window.location.origin || 'https://localhost',
+          'X-Title': 'J.A.R.V.I.S Mobile Edition'
+        },
+        body: JSON.stringify(payload)
+      };
+      if (controller) options.signal = controller.signal;
+      var response = await fetch('https://openrouter.ai/api/v1/images', options);
+      var data = await response.json().catch(function () { return {}; });
+      if (!response.ok || data.error) {
+        var detail = data && data.error && (data.error.message || data.error.metadata && data.error.metadata.raw);
+        throw new Error(detail || ('OpenRouter Image API failed (' + response.status + '). Check the model slug, provider availability, and account credits.'));
+      }
+
+      var generatedImages = [];
+      (Array.isArray(data.data) ? data.data : []).forEach(function (item) {
+        if (!item) return;
+        if (item.url) {
+          generatedImages.push({ url: item.url, caption: 'Generated image' });
+        } else if (item.b64_json) {
+          var format = item.output_format || item.mime_type || 'png';
+          var mimeType = String(format).indexOf('/') >= 0 ? format : 'image/' + format;
+          generatedImages.push({ url: 'data:' + mimeType + ';base64,' + item.b64_json, caption: 'Generated image' });
+        }
+      });
+      if (!generatedImages.length) {
+        throw new Error('OpenRouter returned no image data. Check that the selected model is listed in the OpenRouter Image Models catalog and that your account has credits.');
+      }
+      return { text: '', generatedImages: generatedImages };
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw new Error('Image generation timed out. Please try again.');
+      throw err;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
-    return result;
   }
 
   async function callGeminiModel(model, contents, systemInstruction, useGoogleSearch, timeoutMs) {
