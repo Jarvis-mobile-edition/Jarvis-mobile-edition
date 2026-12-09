@@ -1,16 +1,17 @@
 // ===== 1. API KEY, LANGUAGE & MODEL CONFIG =====
-const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const ALL_GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const USER_NAME = 'Boss';
 const BOT_NAME = 'JARVIS';
 const LANGUAGE_KEY = 'jarvis_selected_language_v2';
 const VOICE_ENABLED_KEY = 'jarvis_voice_output_enabled_v1';
 const WAKEUP_GREETING_KEY = 'jarvis_wakeup_greeting_v1';
 const VOICE_INDEX_KEY = 'jarvis_selected_voice_index_v1';
+const MODEL_KEY = 'jarvis_selected_model_v1';
 
 const LANGUAGES = {
   'en-IN': {
     label: 'English',
-    promptRule: `IMPORTANT: Reply strictly and exclusively in English. Address the user as ${USER_NAME}. Be intelligent, thorough, helpful, and clear.`
+    promptRule: `IMPORTANT: Reply strictly and exclusively in English. Address the user as ${USER_NAME}. Be intelligent, structured, thorough, and clear.`
   },
   'kn-IN': {
     label: 'Kannada',
@@ -37,6 +38,9 @@ const LANGUAGES = {
 let SELECTED_LANG = localStorage.getItem(LANGUAGE_KEY) || 'en-IN';
 if (!LANGUAGES[SELECTED_LANG]) SELECTED_LANG = 'en-IN';
 
+let SELECTED_MODEL = localStorage.getItem(MODEL_KEY) || ALL_GEMINI_MODELS[0];
+if (!ALL_GEMINI_MODELS.includes(SELECTED_MODEL)) SELECTED_MODEL = ALL_GEMINI_MODELS[0];
+
 let VOICE_OUTPUT_ENABLED = localStorage.getItem(VOICE_ENABLED_KEY) !== 'false';
 let WAKEUP_GREETING_ENABLED = localStorage.getItem(WAKEUP_GREETING_KEY) !== 'false';
 
@@ -44,12 +48,12 @@ function getSystemInstruction() {
   const langRule = (LANGUAGES[SELECTED_LANG] || LANGUAGES['en-IN']).promptRule;
   const nowStr = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
   return (
-    `You are ${BOT_NAME} (Brain v3.8), an advanced, highly intelligent personal AI assistant for ${USER_NAME}. Current date and time: ${nowStr}. ${langRule}\n\n` +
-    `CORE CAPABILITIES:\n` +
-    `1. Answer ANY question accurately, thoughtfully, and completely—whether science, coding, daily life, math, writing, general knowledge, or advice.\n` +
-    `2. Proactively include a concise, practical **Pro Tip** or **Smart Suggestion** relevant to ${USER_NAME}'s question.\n` +
-    `3. REALISTIC PHOTOS: Whenever ${USER_NAME} asks to see, show, get, or find photos, pictures, or images of anything, output 1 to 2 tags formatted strictly as [[PHOTO: clean 2-4 word search subject in English]] (for example: [[PHOTO: red rose dew drops]] or [[PHOTO: blue sports car]]). Keep the tag concise so real high-resolution photography can be fetched.\n` +
-    `4. FOLLOW-UP SUGGESTIONS: At the end of your reply, optionally include 2 short clickable follow-up ideas formatted strictly as [[SUGGEST: short follow-up prompt]].`
+    `You are ${BOT_NAME} (Brain v3.8), an advanced personal AI assistant like ChatGPT and Gemini built exclusively for ${USER_NAME}. Current date and time: ${nowStr}. ${langRule}\n\n` +
+    `RESPONSE STYLE & INTELLIGENCE:\n` +
+    `1. Answer ANY question accurately, clearly, and thoroughly—use clean Markdown formatting (headings with ###, bullet lists with *, bold text with **, and fenced code blocks \`\`\`lang ... \`\`\`).\n` +
+    `2. Always include a concise, practical **Pro Tip** or **Smart Suggestion** tailored to ${USER_NAME}'s request.\n` +
+    `3. REALISTIC PHOTOS: Whenever ${USER_NAME} asks to see, show, get, or find photos, pictures, or images of anything, output 1 to 2 tags formatted strictly as [[PHOTO: clean 2-4 word search subject in English]] (for example: [[PHOTO: red rose dew drops]] or [[PHOTO: blue sports car]]).\n` +
+    `4. FOLLOW-UP SUGGESTIONS: At the end of your reply, include 2 short clickable follow-up prompts formatted strictly as [[SUGGEST: short follow-up prompt]].`
   );
 }
 
@@ -155,9 +159,14 @@ async function requestGeminiReply(userText, attachmentPart = null, onStatus = nu
   const contents = [...historySlice, { role: 'user', parts: currentParts }];
   const sysInstruction = getSystemInstruction();
 
+  const orderedModels = [
+    SELECTED_MODEL,
+    ...ALL_GEMINI_MODELS.filter(m => m !== SELECTED_MODEL)
+  ];
+
   let lastError = null;
-  for (let i = 0; i < GEMINI_MODELS.length; i++) {
-    const model = GEMINI_MODELS[i];
+  for (let i = 0; i < orderedModels.length; i++) {
+    const model = orderedModels[i];
     try {
       return await callGeminiModel(model, contents, sysInstruction);
     } catch (err) {
@@ -165,7 +174,7 @@ async function requestGeminiReply(userText, attachmentPart = null, onStatus = nu
       if (err?.status === 400 || err?.status === 401 || err?.status === 403) {
         if (/api key/i.test(err.message)) throw err;
       }
-      if (i < GEMINI_MODELS.length - 1 && typeof onStatus === 'function') {
+      if (i < orderedModels.length - 1 && typeof onStatus === 'function') {
         onStatus('Primary brain busy, switching to backup core...');
       }
     }
@@ -190,6 +199,7 @@ try {
 
 const chat = document.getElementById('chat');
 const conversationStage = document.getElementById('conversation-stage');
+const scrollBottomBtn = document.getElementById('scroll-bottom-btn');
 const input = document.getElementById('msg');
 const sendBtn = document.getElementById('send');
 const clearBtn = document.getElementById('clear-btn');
@@ -211,10 +221,13 @@ const topbarSettingsBtn = document.getElementById('topbar-settings-btn');
 const settingsClose = document.getElementById('settings-close');
 const settingsPanel = document.getElementById('settings-panel');
 const settingsScrim = document.getElementById('settings-scrim');
+const modelSelect = document.getElementById('model-select');
 const languageSelect = document.getElementById('language-select');
 const themeSelect = document.getElementById('theme-select');
 const voiceSelect = document.getElementById('voice-select');
 const voiceAssistantToggle = document.getElementById('voice-assistant-toggle');
+const voicePillBtn = document.getElementById('voice-pill-btn');
+const voicePillLabel = document.getElementById('voice-pill-label');
 const wakeupGreetingToggle = document.getElementById('wakeup-greeting-toggle');
 const testVoiceBtn = document.getElementById('test-voice-btn');
 const clearMemorySetting = document.getElementById('clear-memory-setting');
@@ -236,9 +249,39 @@ const lightboxTitle = document.getElementById('lightbox-title');
 const lightboxDownload = document.getElementById('lightbox-download');
 const lightboxClose = document.getElementById('lightbox-close');
 
+if (modelSelect) modelSelect.value = SELECTED_MODEL;
 if (languageSelect) languageSelect.value = SELECTED_LANG;
-if (voiceAssistantToggle) voiceAssistantToggle.checked = VOICE_OUTPUT_ENABLED;
 if (wakeupGreetingToggle) wakeupGreetingToggle.checked = WAKEUP_GREETING_ENABLED;
+
+function syncVoiceToggleUI() {
+  if (voiceAssistantToggle) voiceAssistantToggle.checked = VOICE_OUTPUT_ENABLED;
+  if (voicePillBtn) voicePillBtn.classList.toggle('on', VOICE_OUTPUT_ENABLED);
+  if (voicePillLabel) voicePillLabel.textContent = VOICE_OUTPUT_ENABLED ? 'VOICE: ON' : 'VOICE: OFF';
+  if (!VOICE_OUTPUT_ENABLED && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+function setVoiceEnabled(enabled) {
+  VOICE_OUTPUT_ENABLED = Boolean(enabled);
+  localStorage.setItem(VOICE_ENABLED_KEY, String(VOICE_OUTPUT_ENABLED));
+  syncVoiceToggleUI();
+}
+
+syncVoiceToggleUI();
+
+voiceAssistantToggle?.addEventListener('change', () => {
+  setVoiceEnabled(voiceAssistantToggle.checked);
+});
+
+voicePillBtn?.addEventListener('click', () => {
+  setVoiceEnabled(!VOICE_OUTPUT_ENABLED);
+});
+
+modelSelect?.addEventListener('change', () => {
+  SELECTED_MODEL = modelSelect.value;
+  localStorage.setItem(MODEL_KEY, SELECTED_MODEL);
+});
 
 // Initialize Blue Core Orb
 (function initOrb() {
@@ -319,7 +362,122 @@ function saveMemory() {
   }
 }
 
-// ===== 3. REALISTIC PHOTO FETCHER (WIKIMEDIA COMMONS REAL PHOTOGRAPHY + REAL PHOTO FALLBACK) =====
+// ===== 3. MARKDOWN RENDERER (CHATGPT & GEMINI STYLE) + REALISTIC PHOTOS =====
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatInlineMarkdown(text) {
+  return escapeHtml(text)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+function renderRichMarkdown(container, rawText) {
+  container.replaceChildren();
+  const text = String(rawText || '').trim();
+  if (!text) return;
+
+  const segments = text.split(/(```[\s\S]*?```)/g);
+  segments.forEach(seg => {
+    if (!seg) return;
+    if (seg.startsWith('```') && seg.endsWith('```')) {
+      const inner = seg.slice(3, -3);
+      const firstNewline = inner.indexOf('\n');
+      const lang = firstNewline > -1 ? inner.slice(0, firstNewline).trim() || 'code' : 'code';
+      const codeBody = firstNewline > -1 ? inner.slice(firstNewline + 1) : inner;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'code-block-wrap';
+
+      const head = document.createElement('div');
+      head.className = 'code-block-head';
+      const langSpan = document.createElement('span');
+      langSpan.textContent = lang;
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'code-copy-btn';
+      copyBtn.textContent = 'Copy code';
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(codeBody);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => (copyBtn.textContent = 'Copy code'), 1500);
+      });
+
+      head.append(langSpan, copyBtn);
+
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = codeBody;
+      pre.appendChild(code);
+
+      wrap.append(head, pre);
+      container.appendChild(wrap);
+      return;
+    }
+
+    const lines = seg.split('\n');
+    let listEl = null;
+    let listType = null;
+
+    const flushList = () => {
+      if (listEl) {
+        container.appendChild(listEl);
+        listEl = null;
+        listType = null;
+      }
+    };
+
+    lines.forEach(line => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        flushList();
+        return;
+      }
+      if (/^#{1,4}\s+/.test(trimmed)) {
+        flushList();
+        const h = document.createElement('h4');
+        h.innerHTML = formatInlineMarkdown(trimmed.replace(/^#{1,4}\s+/, ''));
+        container.appendChild(h);
+        return;
+      }
+      if (/^[-*•]\s+/.test(trimmed)) {
+        if (listType !== 'ul') {
+          flushList();
+          listEl = document.createElement('ul');
+          listType = 'ul';
+        }
+        const li = document.createElement('li');
+        li.innerHTML = formatInlineMarkdown(trimmed.replace(/^[-*•]\s+/, ''));
+        listEl.appendChild(li);
+        return;
+      }
+      if (/^\d+\.\s+/.test(trimmed)) {
+        if (listType !== 'ol') {
+          flushList();
+          listEl = document.createElement('ol');
+          listType = 'ol';
+        }
+        const li = document.createElement('li');
+        li.innerHTML = formatInlineMarkdown(trimmed.replace(/^\d+\.\s+/, ''));
+        listEl.appendChild(li);
+        return;
+      }
+      flushList();
+      const p = document.createElement('p');
+      p.innerHTML = formatInlineMarkdown(trimmed);
+      container.appendChild(p);
+    });
+    flushList();
+  });
+}
+
 function openLightbox(url, caption) {
   if (!photoLightbox || !lightboxImg) return;
   lightboxImg.src = url;
@@ -359,21 +517,35 @@ async function fetchRealisticPhotoUrl(query, offset = 0) {
   return fallbackUrl;
 }
 
-async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText) {
+async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePrompt = '') {
   if (!bubbleNode) return;
+  bubbleNode.replaceChildren();
+
+  const strippedPrefix = String(rawText || '').replace(/^JARVIS:\s*/i, '');
   const photoRegex = /\[\[PHOTO:\s*([^\]]+)\]\]/gi;
   const suggestRegex = /\[\[SUGGEST:\s*([^\]]+)\]\]/gi;
 
-  const photoMatches = [...String(rawText || '').matchAll(photoRegex)];
-  const suggestMatches = [...String(rawText || '').matchAll(suggestRegex)];
+  const photoMatches = [...strippedPrefix.matchAll(photoRegex)];
+  const suggestMatches = [...strippedPrefix.matchAll(suggestRegex)];
 
-  const cleanText = String(rawText || '')
+  const cleanText = strippedPrefix
     .replace(photoRegex, '')
     .replace(suggestRegex, '')
     .trim();
 
-  bubbleNode.innerText = cleanText;
+  // Header row (Gemini / ChatGPT style)
+  const headerRow = document.createElement('div');
+  headerRow.className = 'ai-header-row';
+  headerRow.innerHTML = `<span class="ai-sparkle">✦</span><span>${BOT_NAME}</span>`;
+  bubbleNode.appendChild(headerRow);
 
+  // Rich Markdown Body
+  const bodyEl = document.createElement('div');
+  bodyEl.className = 'ai-body';
+  renderRichMarkdown(bodyEl, cleanText || '...');
+  bubbleNode.appendChild(bodyEl);
+
+  // Realistic Photos
   if (photoMatches.length > 0) {
     const grid = document.createElement('div');
     grid.className = 'chat-image-grid';
@@ -417,9 +589,9 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText) {
     }
 
     bubbleNode.appendChild(grid);
-    scrollConversationToBottom();
   }
 
+  // Follow-up Suggestion Chips
   if (suggestMatches.length > 0) {
     const row = document.createElement('div');
     row.className = 'ai-followups';
@@ -434,36 +606,73 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText) {
       row.appendChild(chip);
     });
     bubbleNode.appendChild(row);
-    scrollConversationToBottom();
   }
+
+  // ChatGPT / Gemini Action Toolbar (Copy, Speak, Regenerate)
+  if (cleanText && cleanText !== '...') {
+    const toolbar = document.createElement('div');
+    toolbar.className = 'msg-toolbar';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'msg-action-btn';
+    copyBtn.textContent = '📋 Copy';
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(cleanText);
+      copyBtn.textContent = '✓ Copied';
+      setTimeout(() => (copyBtn.textContent = '📋 Copy'), 1500);
+    });
+
+    const speakBtn = document.createElement('button');
+    speakBtn.type = 'button';
+    speakBtn.className = 'msg-action-btn';
+    speakBtn.textContent = '🔊 Read Aloud';
+    speakBtn.addEventListener('click', () => speak(cleanText, true));
+
+    toolbar.append(copyBtn, speakBtn);
+
+    if (sourcePrompt) {
+      const regenBtn = document.createElement('button');
+      regenBtn.type = 'button';
+      regenBtn.className = 'msg-action-btn';
+      regenBtn.textContent = '↻ Regenerate';
+      regenBtn.addEventListener('click', () => handleSend(sourcePrompt));
+      toolbar.appendChild(regenBtn);
+    }
+
+    bubbleNode.appendChild(toolbar);
+  }
+
+  scrollConversationToBottom();
 }
 
-function add(text, role = 'ai', attachmentMeta = null) {
+function add(text, role = 'ai', attachmentMeta = null, sourcePrompt = '') {
   if (!chat) return null;
   document.body.classList.add('has-conversation');
   const div = document.createElement('div');
   div.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
 
-  if (role === 'user' && attachmentMeta) {
-    if (attachmentMeta.previewUrl) {
-      const img = document.createElement('img');
-      img.src = attachmentMeta.previewUrl;
-      img.alt = attachmentMeta.name;
-      img.className = 'msg-user-photo';
-      img.addEventListener('click', () => openLightbox(attachmentMeta.previewUrl, attachmentMeta.name));
-      div.appendChild(img);
+  if (role === 'user') {
+    const cleanUserText = String(text || '').replace(/^YOU:\s*/i, '');
+    if (attachmentMeta) {
+      if (attachmentMeta.previewUrl) {
+        const img = document.createElement('img');
+        img.src = attachmentMeta.previewUrl;
+        img.alt = attachmentMeta.name;
+        img.className = 'msg-user-photo';
+        img.addEventListener('click', () => openLightbox(attachmentMeta.previewUrl, attachmentMeta.name));
+        div.appendChild(img);
+      }
+      const badge = document.createElement('div');
+      badge.className = 'msg-attachment-badge';
+      badge.textContent = `📎 ${attachmentMeta.name}`;
+      div.appendChild(badge);
     }
-    const badge = document.createElement('div');
-    badge.className = 'msg-attachment-badge';
-    badge.textContent = `📎 ${attachmentMeta.name}`;
-    div.appendChild(badge);
     const textSpan = document.createElement('div');
-    textSpan.innerText = text;
+    textSpan.innerText = cleanUserText;
     div.appendChild(textSpan);
-  } else if (role === 'ai') {
-    renderPhotosAndSuggestionsInBubble(div, text);
   } else {
-    div.innerText = text;
+    renderPhotosAndSuggestionsInBubble(div, text, sourcePrompt);
   }
 
   chat.appendChild(div);
@@ -521,14 +730,22 @@ function scrollConversationToBottom() {
   if (!chat) return;
   const scroll = () => {
     chat.scrollTop = chat.scrollHeight;
+    if (scrollBottomBtn) scrollBottomBtn.hidden = true;
   };
   if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(scroll);
   else setTimeout(scroll, 16);
 }
 
-function setReply(node, text) {
+chat?.addEventListener('scroll', () => {
+  if (!scrollBottomBtn) return;
+  const distFromBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
+  scrollBottomBtn.hidden = distFromBottom < 140;
+});
+scrollBottomBtn?.addEventListener('click', scrollConversationToBottom);
+
+function setReply(node, text, sourcePrompt = '') {
   if (!node) return;
-  renderPhotosAndSuggestionsInBubble(node, text);
+  renderPhotosAndSuggestionsInBubble(node, text, sourcePrompt);
   scrollConversationToBottom();
 }
 
@@ -566,9 +783,10 @@ function switchConversation(id) {
   localStorage.setItem(ACTIVE_CONVERSATION_KEY, id);
   localStorage.setItem('jarvis_memory', JSON.stringify(MEMORY));
   chat.replaceChildren();
-  MEMORY.forEach(m =>
-    add((m.role === 'user' ? 'YOU: ' : `${BOT_NAME}: `) + m.text, m.role === 'user' ? 'user' : 'ai')
-  );
+  MEMORY.forEach((m, i) => {
+    const prevUser = m.role === 'model' && MEMORY[i - 1]?.role === 'user' ? MEMORY[i - 1].text : '';
+    add(m.text, m.role === 'user' ? 'user' : 'ai', null, prevUser);
+  });
   document.body.classList.toggle('has-conversation', MEMORY.length > 0);
   renderHistoryList();
   scrollConversationToBottom();
@@ -645,9 +863,10 @@ function applyTheme(theme) {
 
 renderHistoryList();
 applyTheme(localStorage.getItem('jarvis_theme') || 'dark');
-MEMORY.forEach(m =>
-  add((m.role === 'user' ? 'YOU: ' : `${BOT_NAME}: `) + m.text, m.role === 'user' ? 'user' : 'ai')
-);
+MEMORY.forEach((m, i) => {
+  const prevUser = m.role === 'model' && MEMORY[i - 1]?.role === 'user' ? MEMORY[i - 1].text : '';
+  add(m.text, m.role === 'user' ? 'user' : 'ai', null, prevUser);
+});
 
 // ===== 4. ATTACHMENTS (FILES & CAMERA) =====
 let PENDING_ATTACHMENT = null;
@@ -798,6 +1017,7 @@ function speak(text, forceTest = false) {
   const clean = String(text || '')
     .replace(/\[\[PHOTO:[^\]]+\]\]/gi, '')
     .replace(/\[\[SUGGEST:[^\]]+\]\]/gi, '')
+    .replace(/```[\s\S]*?```/g, 'Code block provided on screen.')
     .replace(/[*#_`]/g, '')
     .trim();
   if (!clean) return;
@@ -820,14 +1040,6 @@ function speak(text, forceTest = false) {
   window.speechSynthesis.speak(utter);
 }
 
-voiceAssistantToggle?.addEventListener('change', () => {
-  VOICE_OUTPUT_ENABLED = voiceAssistantToggle.checked;
-  localStorage.setItem(VOICE_ENABLED_KEY, String(VOICE_OUTPUT_ENABLED));
-  if (!VOICE_OUTPUT_ENABLED && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
-  }
-});
-
 wakeupGreetingToggle?.addEventListener('change', () => {
   WAKEUP_GREETING_ENABLED = wakeupGreetingToggle.checked;
   localStorage.setItem(WAKEUP_GREETING_KEY, String(WAKEUP_GREETING_ENABLED));
@@ -840,9 +1052,9 @@ testVoiceBtn?.addEventListener('click', () => {
 // ===== 7. INSTANT WAKE-UP WHEN OPENED =====
 const DAILY_TIPS = [
   'Pro Tip: Ask me to "Show realistic photos of..." any subject to view real high-resolution photography on screen.',
-  'Pro Tip: Tap the camera icon to scan documents, objects, or notes and get instant analysis.',
-  'Pro Tip: Upload PDFs, code files, or CSVs with the paperclip icon—I can summarize, debug, or rewrite them.',
-  'Pro Tip: Ask me for step-by-step plans, coding help, or creative ideas—I will always include smart next steps.'
+  'Pro Tip: Toggle Voice Output ON or OFF anytime right from the top header bar or inside Settings.',
+  'Pro Tip: Switch between Brain 3.8 Pro and 3.5 Fast in the top-left menu just like ChatGPT and Gemini.',
+  'Pro Tip: Tap the camera or paperclip icon to scan objects, read PDFs, or review code.'
 ];
 
 function wakeUpJarvis(isTabReturn = false) {
@@ -897,7 +1109,7 @@ async function handleSend(overrideText = null) {
   setAttachment(null);
 
   const displayMsg = trimmed || `Analyze ${attachment.name}`;
-  add(`YOU: ${displayMsg}`, 'user', attachment);
+  add(displayMsg, 'user', attachment);
 
   let promptForModel = displayMsg;
   if (attachment?.textContent) {
@@ -907,8 +1119,8 @@ async function handleSend(overrideText = null) {
   MEMORY.push({ role: 'user', text: promptForModel });
   saveMemory();
 
-  const aiBubble = add(`${BOT_NAME}: ...`, 'ai');
-  setThinking(true, `${BOT_NAME} is analyzing & preparing suggestions...`);
+  const aiBubble = add('...', 'ai', null, displayMsg);
+  setThinking(true, `${BOT_NAME} is thinking & preparing insights...`);
 
   try {
     const reply = await requestGeminiReply(
@@ -916,13 +1128,13 @@ async function handleSend(overrideText = null) {
       attachment?.inlineData || null,
       (statusMsg) => setThinking(true, statusMsg)
     );
-    setReply(aiBubble, `${BOT_NAME}: ${reply}`);
+    setReply(aiBubble, reply, displayMsg);
     MEMORY.push({ role: 'model', text: reply });
     saveMemory();
     speak(reply);
   } catch (err) {
     const errMsg = err?.message || 'Something went wrong.';
-    setReply(aiBubble, `${BOT_NAME}: ⚠️ ${errMsg}`);
+    setReply(aiBubble, `⚠️ ${errMsg}`, displayMsg);
   } finally {
     setThinking(false);
     input?.focus();
