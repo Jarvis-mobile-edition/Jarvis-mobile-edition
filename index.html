@@ -10,7 +10,7 @@
   <meta name="description" content="J.A.R.V.I.S personal AI assistant for Boss">
   <title>J.A.R.V.I.S — Personal AI</title>
 
-  <link rel="stylesheet" href="Style.css?v=jarvis-boss-blue-v4">
+  <link rel="stylesheet" href="Style.css?v=jarvis-boss-blue-v5">
 
   <!-- Orbs Library -->
   <script src="https://cdn.jsdelivr.net/npm/orbs@latest/dist/orbs.min.js"></script>
@@ -39,7 +39,7 @@
       transform: scale(1.04);
     }
 
-    /* ChatGPT / Gemini Topbar Model Selector & Quick Voice Pill */
+    /* Topbar Model Selector & Quick Voice Pill */
     .model-switcher {
       display: inline-flex;
       align-items: center;
@@ -89,7 +89,7 @@
       stroke-linejoin: round;
     }
 
-    /* Toggle Switch for Settings */
+    /* Toggle Switch */
     .toggle-row {
       display: flex;
       align-items: center;
@@ -133,6 +133,212 @@
       background-color: var(--accent);
     }
 
+    /* Plus Button & Active Mode Pill in Composer */
+    .plus-button {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      border: 1px solid var(--border-strong);
+      border-radius: 50%;
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 21px;
+      font-weight: 400;
+      line-height: 1;
+      transition: transform 0.2s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .plus-button:hover, .plus-button.open {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-2);
+    }
+    .plus-button.open {
+      transform: rotate(45deg);
+    }
+
+    .active-mode-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: min(100%, 820px);
+      margin: 0 auto 8px;
+      padding: 6px 12px;
+      border: 1px solid rgba(46, 125, 255, 0.45);
+      border-radius: 12px;
+      background: var(--accent-soft);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-2);
+    }
+    .active-mode-clear {
+      margin-left: auto;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      padding: 0 6px;
+    }
+
+    /* Gemini-Style "+" Action Sheet / Popover */
+    .plus-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 54;
+      background: rgba(3, 6, 14, 0.62);
+      backdrop-filter: blur(4px);
+    }
+    .plus-sheet {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      z-index: 55;
+      width: min(560px, 100vw);
+      max-height: 84dvh;
+      overflow-y: auto;
+      padding: 14px 16px max(22px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border-strong);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-radius: 24px 24px 0 0;
+      background: var(--panel);
+      box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.55);
+      animation: sheetUp 0.22s cubic-bezier(.2,.8,.2,1) both;
+    }
+    @keyframes sheetUp {
+      from { opacity: 0; transform: translate(-50%, 24px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      margin: 0 auto 14px;
+    }
+    .quick-tiles {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+    .quick-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 14px 8px;
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
+    }
+    .quick-tile:hover {
+      background: var(--panel-hover);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .quick-tile svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: var(--accent-2);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .tool-list {
+      display: grid;
+      gap: 4px;
+    }
+    .tool-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .tool-row:hover {
+      background: var(--panel-hover);
+      border-color: var(--border);
+    }
+    .tool-row.selected {
+      background: var(--accent-soft);
+      border-color: rgba(46, 125, 255, 0.45);
+    }
+    .tool-icon {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 34px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--accent-2);
+    }
+    .tool-icon svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .tool-copy {
+      display: grid;
+      gap: 1px;
+    }
+    .tool-copy strong {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .tool-copy small {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .labs-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 8px;
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .labs-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .labs-badge {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border-strong);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
     /* Attachment Preview Chip */
     .attachment-bar {
       display: flex;
@@ -164,7 +370,7 @@
     }
     .attachment-remove:hover { color: var(--accent); }
 
-    /* Camera & Lightbox Modal */
+    /* Camera, Avatar & Lightbox Modal */
     .camera-modal {
       position: fixed;
       inset: 0;
@@ -223,7 +429,7 @@
       font-size: 13px;
     }
 
-    /* ChatGPT / Gemini Style Rich AI Message Formatting */
+    /* Rich AI Message Formatting */
     .msg.ai {
       display: flex;
       flex-direction: column;
@@ -249,6 +455,14 @@
       background: var(--accent-soft);
       color: var(--accent);
       font-size: 12px;
+    }
+    .ai-mode-tag {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border-strong);
+      font-size: 9.5px;
+      color: var(--accent-2);
     }
     .ai-body {
       line-height: 1.65;
@@ -313,9 +527,10 @@
       color: #e6eefc;
     }
 
-    /* Message Toolbar (Copy, Speak, Regenerate) */
+    /* Message Toolbar */
     .msg-toolbar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       margin-top: 4px;
@@ -520,9 +735,9 @@
           <div id="jarvis-core-container" aria-hidden="true"></div>
 
           <div class="welcome-copy">
-            <p class="eyebrow"><span></span> SYSTEM AWAKE · READY FOR BOSS</p>
+            <p class="eyebrow"><span></span> SYSTEM AWAKE · ENGLISH · READY FOR BOSS</p>
             <h1 id="welcome-greeting">Hello, Boss.</h1>
-            <p class="welcome-subtitle" id="welcome-tip">Ask any question, write code, scan with your camera, attach files, or request realistic photos.</p>
+            <p class="welcome-subtitle" id="welcome-tip">Tap + to open Photos, Camera, Avatar, Files, Create Images, Canvas, Deep Research, or Guided Learning.</p>
           </div>
           <div class="prompt-grid" aria-label="Suggested prompts">
             <button class="prompt-card" type="button" data-prompt="Show me a realistic photo of a red rose with morning dew drops">
@@ -532,7 +747,7 @@
               <span class="prompt-icon">✦</span><span><strong>Briefing &amp; Tips</strong><small>Smart ideas &amp; daily guidance</small></span><span class="prompt-arrow">↗</span>
             </button>
             <button class="prompt-card" type="button" data-prompt="Write a clean HTML, CSS, and JS starter template and explain how it works">
-              <span class="prompt-icon">◇</span><span><strong>Code &amp; Build</strong><small>Syntax blocks with one-click copy</small></span><span class="prompt-arrow">↗</span>
+              <span class="prompt-icon">◇</span><span><strong>Canvas &amp; Code</strong><small>Syntax blocks with one-click copy</small></span><span class="prompt-arrow">↗</span>
             </button>
             <button class="prompt-card" type="button" data-prompt="Give me 5 creative project ideas I can build today">
               <span class="prompt-icon">⌁</span><span><strong>Brainstorm ideas</strong><small>Actionable suggestions for Boss</small></span><span class="prompt-arrow">↗</span>
@@ -549,6 +764,12 @@
           <span id="thinking-label">J.A.R.V.I.S is thinking</span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
 
+        <!-- Active Tool Mode Chip -->
+        <div class="active-mode-bar" id="active-mode-bar" hidden>
+          <span id="active-mode-label">Mode</span>
+          <button class="active-mode-clear" id="active-mode-clear" type="button" aria-label="Clear mode">×</button>
+        </div>
+
         <!-- Attachment Preview Chip -->
         <div class="attachment-bar" id="attachment-bar" hidden>
           <img id="attachment-thumb" alt="Preview" hidden>
@@ -557,16 +778,11 @@
         </div>
 
         <div class="composer-shell">
-          <!-- Live Camera Button -->
-          <button class="composer-tool" id="cam-btn" type="button" aria-label="Open camera" title="Take photo with camera">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.4-2h7.2l1.4 2h3v10H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg>
-          </button>
-          <!-- File & Image Upload Button -->
-          <button class="composer-tool" id="file-btn" type="button" aria-label="Attach file or image" title="Upload files or images">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          </button>
+          <!-- Gemini-Style "+" Action Menu Button -->
+          <button class="plus-button" id="plus-btn" type="button" aria-label="Open tools and attachments" title="Photos, Camera, Files &amp; AI Tools">+</button>
 
           <textarea id="msg" rows="1" placeholder="Ask J.A.R.V.I.S anything, Boss..." aria-label="Message J.A.R.V.I.S"></textarea>
+          <input id="photo-input" type="file" accept="image/*" hidden>
           <input id="file-input" type="file" accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.py,.html,.css" hidden>
 
           <div class="composer-actions">
@@ -575,9 +791,92 @@
             </button>
           </div>
         </div>
-        <p class="composer-note">ENTER TO SEND <span>·</span> SHIFT + ENTER FOR A NEW LINE <span class="note-separator">·</span> J.A.R.V.I.S Brain v3.8</p>
+        <p class="composer-note">ENTER TO SEND <span>·</span> TAP + FOR TOOLS &amp; MEDIA <span class="note-separator">·</span> J.A.R.V.I.S Brain v3.8</p>
       </footer>
     </main>
+
+    <!-- Gemini-Style "+" Menu Sheet -->
+    <div class="plus-scrim" id="plus-scrim" hidden></div>
+    <div class="plus-sheet" id="plus-sheet" role="dialog" aria-label="Tools and attachments" hidden>
+      <div class="sheet-handle"></div>
+
+      <!-- Top 4 Quick Tiles: Photos, Camera, Avatar, Files -->
+      <div class="quick-tiles">
+        <button class="quick-tile" id="tile-photos" type="button">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <span>Photos</span>
+        </button>
+        <button class="quick-tile" id="tile-camera" type="button">
+          <svg viewBox="0 0 24 24"><path d="M4 8.5h3l1.4-2h7.2l1.4 2h3v10H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg>
+          <span>Camera</span>
+        </button>
+        <button class="quick-tile" id="tile-avatar" type="button">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+          <span>Avatar</span>
+        </button>
+        <button class="quick-tile" id="tile-files" type="button">
+          <svg viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          <span>Files</span>
+        </button>
+      </div>
+
+      <!-- Creative & Intelligence Tools List -->
+      <div class="tool-list">
+        <button class="tool-row" type="button" data-tool-mode="create-images" data-tool-label="Create images · Visualise and edit" data-placeholder="Describe the realistic photo you want to visualise...">
+          <span class="tool-icon">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          </span>
+          <span class="tool-copy"><strong>Create images</strong><small>Visualise and edit</small></span>
+        </button>
+
+        <button class="tool-row" type="button" data-tool-mode="create-videos" data-tool-label="Create videos · Bring ideas to life" data-placeholder="Describe the video scene, storyboard, or script...">
+          <span class="tool-icon">
+            <svg viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="17 9 22 6 22 18 17 15 17 9"/></svg>
+          </span>
+          <span class="tool-copy"><strong>Create videos</strong><small>Bring ideas to life</small></span>
+        </button>
+
+        <button class="tool-row" type="button" data-tool-mode="create-music" data-tool-label="Create music · Make audio tracks" data-placeholder="Describe the song lyrics, mood, tempo, or instruments...">
+          <span class="tool-icon">
+            <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </span>
+          <span class="tool-copy"><strong>Create music</strong><small>Make audio tracks</small></span>
+        </button>
+
+        <button class="tool-row" type="button" data-tool-mode="canvas" data-tool-label="Canvas · Code, write or make slides" data-placeholder="What app, code, document, or slide deck should we build?">
+          <span class="tool-icon">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/></svg>
+          </span>
+          <span class="tool-copy"><strong>Canvas</strong><small>Code, write or make slides</small></span>
+        </button>
+
+        <button class="tool-row" type="button" data-tool-mode="deep-research" data-tool-label="Deep Research · Get detailed reports" data-placeholder="Enter a topic for a structured, in-depth report...">
+          <span class="tool-icon">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+          </span>
+          <span class="tool-copy"><strong>Deep Research</strong><small>Get detailed reports</small></span>
+        </button>
+
+        <button class="tool-row" type="button" data-tool-mode="guided-learning" data-tool-label="Guided Learning · Get step-by-step help" data-placeholder="What skill or topic would you like to learn step-by-step?">
+          <span class="tool-icon">
+            <svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          </span>
+          <span class="tool-copy"><strong>Guided Learning</strong><small>Get step-by-step help</small></span>
+        </button>
+      </div>
+
+      <!-- Personal Intelligence (Labs) Toggle -->
+      <div class="labs-row">
+        <div>
+          <div class="labs-title">Personal Intelligence <span class="labs-badge">Labs</span></div>
+          <small style="color:var(--muted);font-size:11.5px;">Personalise chat for Boss if helpful</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="personal-intel-toggle" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
 
     <!-- Live Camera Modal -->
     <div class="camera-modal" id="camera-modal" hidden>
@@ -643,7 +942,7 @@
 
       <div class="settings-group">
         <label for="language-select">Language</label>
-        <p>Select the language J.A.R.V.I.S uses for replies.</p>
+        <p>Select the language J.A.R.V.I.S uses for replies (Default: English).</p>
         <select id="language-select">
           <option value="en-IN">English (Default)</option>
           <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
@@ -677,6 +976,6 @@
     </aside>
   </div>
 
-  <script src="Script.js?v=jarvis-boss-blue-v4"></script>
+  <script src="Script.js?v=jarvis-boss-blue-v5"></script>
 </body>
 </html>
