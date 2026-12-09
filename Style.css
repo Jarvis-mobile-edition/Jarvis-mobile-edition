@@ -134,3 +134,12 @@ body.sidebar-collapsed .topbar,body.sidebar-collapsed .composer-dock,body.sideba
 @keyframes messageIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @keyframes activityIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes settingsIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+
+/* ===== ADDED FEATURES: CAMERA, FILES, PHOTOS & VOICE TOGGLE ===== */
+.msg-attachment-badge{display:inline-flex;align-items:center;gap:6px;margin-bottom:6px;padding:4px 9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--accent-soft);color:var(--accent-2);font-size:11px;font-weight:600}
+.msg-user-photo{display:block;max-width:240px;max-height:200px;border-radius:10px;margin-bottom:6px;border:1px solid var(--border-strong);object-fit:cover}
+.chat-photo-card{position:relative;transition:transform .18s ease,border-color .18s ease}
+.chat-photo-card:hover{transform:translateY(-2px);border-color:var(--accent)}
+.chat-photo-actions{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;gap:6px}
+.chat-photo-download{border:1px solid var(--border-strong);background:var(--panel);color:var(--accent-2);border-radius:7px;padding:3px 8px;font-size:10px;font-weight:600}
+.chat-photo-download:hover{background:var(--accent-soft);color:var(--accent)}
