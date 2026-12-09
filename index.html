@@ -10,7 +10,7 @@
   <meta name="description" content="J.A.R.V.I.S personal AI assistant for Boss">
   <title>J.A.R.V.I.S — Personal AI</title>
 
-  <link rel="stylesheet" href="Style.css?v=jarvis-boss-blue-v2">
+  <link rel="stylesheet" href="Style.css?v=jarvis-boss-blue-v3">
 
   <!-- Orbs Library -->
   <script src="https://cdn.jsdelivr.net/npm/orbs@latest/dist/orbs.min.js"></script>
@@ -29,58 +29,14 @@
 
     #jarvis-core-container canvas {
       border-radius: 50%;
-      box-shadow: 0 0 32px rgba(46, 125, 255, 0.48);
-      filter: drop-shadow(0 0 12px rgba(46, 125, 255, 0.65));
-      transition: transform 0.3s ease, box-shadow 0.3s ease;
+      box-shadow: 0 0 36px rgba(46, 125, 255, 0.55);
+      filter: drop-shadow(0 0 14px rgba(46, 125, 255, 0.72));
+      transition: transform 0.4s ease, box-shadow 0.4s ease;
     }
 
-    body.wake-active #jarvis-core-container canvas {
-      box-shadow: 0 0 46px rgba(46, 125, 255, 0.85);
-      transform: scale(1.05);
-    }
-
-    .wake-button.active {
-      color: #3b82f6;
-      background: rgba(46, 125, 255, 0.16);
-      border-color: rgba(46, 125, 255, 0.5);
-      box-shadow: 0 0 14px rgba(46, 125, 255, 0.28);
-    }
-
-    .voice-button.listening {
-      color: #3b82f6;
-      background: rgba(46, 125, 255, 0.18);
-      box-shadow: 0 0 14px rgba(46, 125, 255, 0.32);
-    }
-
-    .voice-lock-box {
-      display: grid;
-      gap: 8px;
-      padding: 12px;
-      border: 1px solid var(--border-strong);
-      border-radius: 12px;
-      background: var(--panel-2);
-    }
-
-    .voice-lock-status {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--accent);
-    }
-
-    .voice-lock-actions {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 8px;
-    }
-
-    .voice-lock-reset {
-      padding: 10px 12px;
-      border: 1px solid rgba(107, 164, 255, 0.28);
-      border-radius: 11px;
-      background: rgba(107, 164, 255, 0.08);
-      color: var(--accent-2);
-      font-size: 12px;
-      font-weight: 600;
+    body.system-awake #jarvis-core-container canvas {
+      box-shadow: 0 0 54px rgba(46, 125, 255, 0.9);
+      transform: scale(1.04);
     }
 
     /* Toggle Switch for Settings */
@@ -158,7 +114,7 @@
     }
     .attachment-remove:hover { color: var(--accent); }
 
-    /* Camera Modal */
+    /* Camera & Lightbox Modal */
     .camera-modal {
       position: fixed;
       inset: 0;
@@ -166,7 +122,7 @@
       display: grid;
       place-items: center;
       padding: 16px;
-      background: rgba(3, 6, 14, 0.78);
+      background: rgba(3, 6, 14, 0.82);
       backdrop-filter: blur(8px);
     }
     .camera-card {
@@ -217,30 +173,105 @@
       font-size: 13px;
     }
 
-    /* In-Chat Photos */
+    /* Realistic In-Chat Photos */
     .chat-image-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 10px;
-      margin-top: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
     }
     .chat-photo-card {
       border: 1px solid var(--border-strong);
-      border-radius: 12px;
+      border-radius: 14px;
       overflow: hidden;
       background: var(--panel-2);
     }
+    .chat-photo-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 11px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-2);
+      background: rgba(46, 125, 255, 0.08);
+      border-bottom: 1px solid var(--border);
+    }
     .chat-photo-card img {
       width: 100%;
-      height: 180px;
+      height: 210px;
       object-fit: cover;
       display: block;
       cursor: zoom-in;
+      background: #070b14;
     }
     .chat-photo-caption {
       padding: 6px 10px;
       font-size: 11px;
       color: var(--muted);
+    }
+
+    /* Smart Suggestions & Tips Chips inside AI responses */
+    .ai-tips-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(46, 125, 255, 0.28);
+      background: rgba(46, 125, 255, 0.07);
+      font-size: 12.5px;
+    }
+    .ai-tips-title {
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: 0.12em;
+      color: var(--accent-2);
+      margin-bottom: 5px;
+      text-transform: uppercase;
+    }
+    .ai-followups {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .followup-chip {
+      padding: 5px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      background: var(--panel-2);
+      color: var(--accent-2);
+      font-size: 11px;
+      font-weight: 500;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .followup-chip:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    /* Wake-Up Boot Toast */
+    .wake-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(46, 125, 255, 0.35);
+      background: linear-gradient(120deg, rgba(46, 125, 255, 0.16), rgba(13, 18, 28, 0.9));
+      color: var(--text);
+      font-size: 12.5px;
+      animation: messageIn 0.35s ease both;
+    }
+    .wake-banner-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2e7dff;
+      box-shadow: 0 0 12px #2e7dff;
+      flex: 0 0 8px;
     }
   </style>
 </head>
@@ -252,7 +283,7 @@
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><path d="M18 7v22M7 18h22M10.2 10.2l15.6 15.6M25.8 10.2 10.2 25.8"/><circle cx="18" cy="18" r="4"/></svg>
           </span>
-          <span class="brand-copy"><strong>J.A.R.V.I.S</strong><small>PERSONAL AI</small></span>
+          <span class="brand-copy"><strong>J.A.R.V.I.S</strong><small>BRAIN v3.8 · ONLINE</small></span>
         </a>
         <button class="icon-button sidebar-collapse" id="sidebar-toggle" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -287,21 +318,11 @@
         <button class="icon-button menu-button" id="menu-btn" type="button" aria-label="Open navigation" title="Open navigation">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <div class="topbar-title"><span>J.A.R.V.I.S</span><span class="topbar-divider">/</span><span class="topbar-subtitle">Personal assistant</span></div>
+        <div class="topbar-title"><span>J.A.R.V.I.S</span><span class="topbar-divider">/</span><span class="topbar-subtitle">Brain v3.8 · Ready</span></div>
         <div class="topbar-actions">
-          <span class="ready-badge"><span class="ready-dot"></span> READY</span>
+          <span class="ready-badge"><span class="ready-dot"></span> AWAKE</span>
 
-          <button class="icon-button wake-button active" id="wake-btn" type="button" aria-label="Toggle Wake Word" title="Hands-free 'Jarvis' wake mode">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              <line x1="12" y1="19" x2="12" y2="22"/>
-            </svg>
-          </button>
-
-          <span id="wake-status" style="font-size: 0.7rem; color: #3b82f6; margin-right: 2px;">WAKE: ON</span>
-
-          <button class="icon-button clear-button" id="topbar-settings-btn" type="button" aria-label="Open Settings" title="Settings, Language &amp; Voices">
+          <button class="icon-button clear-button" id="topbar-settings-btn" type="button" aria-label="Open Settings" title="Settings, Language &amp; Voice Output">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
           </button>
 
@@ -316,22 +337,22 @@
           <div id="jarvis-core-container" aria-hidden="true"></div>
 
           <div class="welcome-copy">
-            <p class="eyebrow"><span></span> WELCOME BACK, BOSS</p>
-            <h1>How can I help today, Boss?</h1>
-            <p class="welcome-subtitle">Say "Jarvis" anytime or type a message below. Use the camera, attach files, or ask me to show photos.</p>
+            <p class="eyebrow"><span></span> SYSTEM AWAKE · READY FOR BOSS</p>
+            <h1 id="welcome-greeting">Good evening, Boss.</h1>
+            <p class="welcome-subtitle" id="welcome-tip">Ask any question, scan with your camera, attach files, or request realistic photos—I'll also share helpful tips and next-step suggestions.</p>
           </div>
           <div class="prompt-grid" aria-label="Suggested prompts">
-            <button class="prompt-card" type="button" data-prompt="Jarvis, give me my morning briefing">
-              <span class="prompt-icon">✦</span><span><strong>Morning briefing</strong><small>Start your day informed</small></span><span class="prompt-arrow">↗</span>
+            <button class="prompt-card" type="button" data-prompt="Show me a realistic photo of a red rose with morning dew drops">
+              <span class="prompt-icon">◈</span><span><strong>Realistic photos</strong><small>High-resolution real photography</small></span><span class="prompt-arrow">↗</span>
             </button>
-            <button class="prompt-card" type="button" data-prompt="Show me photos of futuristic blue sports cars">
-              <span class="prompt-icon">◈</span><span><strong>Show photos</strong><small>Display images on screen</small></span><span class="prompt-arrow">↗</span>
+            <button class="prompt-card" type="button" data-prompt="Give me my daily briefing, productivity tips, and smart suggestions for today">
+              <span class="prompt-icon">✦</span><span><strong>Briefing &amp; Tips</strong><small>Smart ideas &amp; daily guidance</small></span><span class="prompt-arrow">↗</span>
             </button>
-            <button class="prompt-card" type="button" data-prompt="What is the current time?">
-              <span class="prompt-icon">◇</span><span><strong>Check the time</strong><small>Get current IST time</small></span><span class="prompt-arrow">↗</span>
+            <button class="prompt-card" type="button" data-prompt="Explain quantum computing simply and suggest how I can learn more">
+              <span class="prompt-icon">◇</span><span><strong>Ask anything</strong><small>Deep answers + pro tips</small></span><span class="prompt-arrow">↗</span>
             </button>
-            <button class="prompt-card" type="button" data-prompt="Tell me a useful idea for today">
-              <span class="prompt-icon">⌁</span><span><strong>Explore an idea</strong><small>Think something through</small></span><span class="prompt-arrow">↗</span>
+            <button class="prompt-card" type="button" data-prompt="Give me 5 creative project ideas I can build today">
+              <span class="prompt-icon">⌁</span><span><strong>Get suggestions</strong><small>Actionable ideas for Boss</small></span><span class="prompt-arrow">↗</span>
             </button>
           </div>
         </div>
@@ -361,19 +382,16 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
           </button>
 
-          <textarea id="msg" rows="1" placeholder="Message J.A.R.V.I.S, Boss..." aria-label="Message J.A.R.V.I.S"></textarea>
+          <textarea id="msg" rows="1" placeholder="Ask anything, request realistic photos, or attach a file, Boss..." aria-label="Message J.A.R.V.I.S"></textarea>
           <input id="file-input" type="file" accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.py,.html,.css" hidden>
 
           <div class="composer-actions">
-            <button class="composer-tool voice-button" id="mic-btn" type="button" aria-label="Activate voice input" title="Voice input">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8"/></svg>
-            </button>
             <button class="send-button" id="send" type="button" aria-label="Send message" title="Send message">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
             </button>
           </div>
         </div>
-        <p class="composer-note">ENTER TO SEND <span>·</span> SHIFT + ENTER FOR A NEW LINE <span class="note-separator">·</span> J.A.R.V.I.S for Boss</p>
+        <p class="composer-note">ENTER TO SEND <span>·</span> SHIFT + ENTER FOR A NEW LINE <span class="note-separator">·</span> J.A.R.V.I.S Brain v3.8</p>
       </footer>
     </main>
 
@@ -393,17 +411,16 @@
       </div>
     </div>
 
-    
     <!-- Fullscreen Photo Lightbox -->
     <div class="camera-modal" id="photo-lightbox" hidden>
       <div class="camera-card" style="width:min(760px, 95vw);">
         <div class="camera-header">
-          <h3 id="lightbox-title">Visual Display</h3>
+          <h3 id="lightbox-title">Realistic Photo</h3>
           <button class="icon-button" id="lightbox-close" type="button" aria-label="Close photo">×</button>
         </div>
         <img id="lightbox-img" alt="Expanded visual" style="width:100%;max-height:70dvh;object-fit:contain;border-radius:12px;background:#000;">
         <div class="camera-actions">
-          <a class="btn-primary" id="lightbox-download" download="jarvis-photo.jpg" style="text-decoration:none;">Download Photo</a>
+          <a class="btn-primary" id="lightbox-download" download="jarvis-photo.jpg" target="_blank" rel="noopener" style="text-decoration:none;">Open / Download HD</a>
         </div>
       </div>
     </div>
@@ -411,6 +428,20 @@
     <div class="settings-scrim" id="settings-scrim" hidden></div>
     <aside class="settings-panel" id="settings-panel" aria-labelledby="settings-title" aria-modal="true" role="dialog" hidden>
       <div class="settings-header"><div><p class="eyebrow">PREFERENCES</p><h2 id="settings-title">Settings</h2></div><button class="icon-button" id="settings-close" type="button" aria-label="Close settings">×</button></div>
+
+      <!-- Wake-up on Open Toggle -->
+      <div class="settings-group">
+        <div class="toggle-row">
+          <div>
+            <label for="wakeup-greeting-toggle">Auto Wake-Up Greeting</label>
+            <p style="margin-bottom:0">Greet Boss and share a smart tip immediately when opened.</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="wakeup-greeting-toggle" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
 
       <!-- Voice Assistant ON/OFF Toggle -->
       <div class="settings-group">
@@ -428,7 +459,7 @@
 
       <div class="settings-group">
         <label for="language-select">Language</label>
-        <p>Select the language J.A.R.V.I.S uses for replies and voice recognition.</p>
+        <p>Select the language J.A.R.V.I.S uses for replies.</p>
         <select id="language-select">
           <option value="en-IN">English (Default)</option>
           <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
@@ -437,18 +468,6 @@
           <option value="ta-IN">Tamil (தமிழ்)</option>
           <option value="ml-IN">Malayalam (മലയാളം)</option>
         </select>
-      </div>
-
-      <div class="settings-group">
-        <label>Boss Voiceprint Lock (Only Your Voice)</label>
-        <p>Train J.A.R.V.I.S to wake up only when it hears your voice and ignore others.</p>
-        <div class="voice-lock-box">
-          <div class="voice-lock-status" id="voice-lock-status">Unlocked (Responds to any voice)</div>
-          <div class="voice-lock-actions">
-            <button class="voice-test-button" id="enroll-voice-btn" type="button" style="margin-top:0">🎙️ Record My Voice (3s)</button>
-            <button class="voice-lock-reset" id="reset-voice-lock-btn" type="button" hidden>Clear</button>
-          </div>
-        </div>
       </div>
 
       <div class="settings-group">
@@ -474,6 +493,6 @@
     </aside>
   </div>
 
-  <script src="Script.js?v=jarvis-boss-blue-v2"></script>
+  <script src="Script.js?v=jarvis-boss-blue-v3"></script>
 </body>
 </html>
