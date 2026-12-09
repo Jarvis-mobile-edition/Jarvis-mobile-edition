@@ -2,19 +2,14 @@
   'use strict';
 
   // ===== 1. MODEL, IMAGE EDITING, SEARCH & LANGUAGE CONFIG =====
+  // OpenRouter model IDs. You can change the default in the model selector.
   var PRIORITY_MODELS = [
-    'gemini-4-hydrogen',
-    'gemini-4-neon',
-    'gemini-3.8-flash',
-    'gemini-3.5-flash-lite'
+    'openai/gpt-4o-mini',
+    'anthropic/claude-3.5-haiku',
+    'google/gemini-2.5-flash'
   ];
-  // Current Gemini Developer API image-generation models.
-  // Keep the older 2.5 model only as a compatibility fallback.
-  var IMAGE_GEN_MODELS = [
-    'gemini-3.1-flash-lite-image',
-    'gemini-3.1-flash-image',
-    'gemini-2.5-flash-image'
-  ];
+  // Image generation is provider/model dependent on OpenRouter.
+  var IMAGE_GEN_MODELS = ['google/gemini-2.5-flash-image-preview'];
   var DISCOVERED_MODELS = [];
   var DISCOVERED_IMAGE_MODELS = [];
 
@@ -117,13 +112,13 @@
     );
   }
 
-  var API_KEY = (localStorage.getItem('jarvis_key') || '').trim();
+  var API_KEY = (localStorage.getItem('jarvis_openrouter_key') || localStorage.getItem('jarvis_key') || '').trim();
   function promptForApiKey(force) {
     if (!force && API_KEY) return API_KEY;
-    var entered = window.prompt('Welcome ' + USER_NAME + '! Enter your Gemini API Key (starts with AIza...):', API_KEY || '');
+    var entered = window.prompt('Welcome ' + USER_NAME + '! Enter your OpenRouter API key (starts with sk-or-...):', API_KEY || '');
     if (entered && entered.trim()) {
       API_KEY = entered.trim();
-      localStorage.setItem('jarvis_key', API_KEY);
+      localStorage.setItem('jarvis_openrouter_key', API_KEY);
       DISCOVERED_MODELS = [];
       DISCOVERED_IMAGE_MODELS = [];
     }
@@ -194,61 +189,8 @@
     };
   }
 
-  async function discoverModelsList(cleanKey) {
-    if (DISCOVERED_MODELS.length > 0) {
-      return { textModels: DISCOVERED_MODELS, imageModels: DISCOVERED_IMAGE_MODELS };
-    }
-    try {
-      var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(cleanKey));
-      if (!res.ok) return { textModels: PRIORITY_MODELS, imageModels: IMAGE_GEN_MODELS };
-      var data = await res.json();
-      var models = Array.isArray(data && data.models) ? data.models : [];
-
-      // Only select Gemini models that expose generateContent. Imagen models use
-      // a different API and must not be sent to the generateContent endpoint.
-      var imgModels = models
-        .filter(function (m) {
-          var name = (m && m.name) || '';
-          var methods = m && m.supportedGenerationMethods;
-          return /gemini/i.test(name) && /image/i.test(name) &&
-            Array.isArray(methods) && methods.indexOf('generateContent') !== -1;
-        })
-        .map(function (m) { return m.name.replace(/^models\//, ''); });
-
-      var usable = models
-        .filter(function (m) {
-          var methods = m && m.supportedGenerationMethods;
-          var name = (m && m.name) || '';
-          return Array.isArray(methods) &&
-            methods.indexOf('generateContent') !== -1 &&
-            /gemini/i.test(name) &&
-            !/embedding|imagen|aqa|tts|live/i.test(name);
-        })
-        .map(function (m) { return m.name.replace(/^models\//, ''); });
-
-      usable.sort(function (a, b) {
-        function rank(id) {
-          if (/gemini-4-hydrogen/i.test(id)) return 120;
-          if (/gemini-4-neon/i.test(id)) return 115;
-          if (/gemini-4-carbon/i.test(id)) return 110;
-          if (/gemini-3\.8-flash$/i.test(id)) return 105;
-          if (/gemini-3\.6-flash$/i.test(id)) return 100;
-          if (/gemini-3\.5-flash-lite/i.test(id)) return 95;
-          if (/flash/i.test(id)) return 80;
-          return 10;
-        }
-        return rank(b) - rank(a);
-      });
-
-      if (usable.length > 0) DISCOVERED_MODELS = usable.slice(0, 6);
-      if (imgModels.length > 0) DISCOVERED_IMAGE_MODELS = imgModels.slice(0, 4);
-
-      return {
-        textModels: DISCOVERED_MODELS.length ? DISCOVERED_MODELS : PRIORITY_MODELS,
-        imageModels: DISCOVERED_IMAGE_MODELS.length ? DISCOVERED_IMAGE_MODELS : IMAGE_GEN_MODELS
-      };
-    } catch (e) {}
-    return { textModels: PRIORITY_MODELS, imageModels: IMAGE_GEN_MODELS };
+  async function discoverModelsList() {
+    return { textModels: PRIORITY_MODELS.slice(), imageModels: IMAGE_GEN_MODELS.slice() };
   }
 
   function extractGeminiParts(data) {
@@ -297,111 +239,105 @@
     return sources.slice(0, 5);
   }
 
-  // Direct Image Generation / Image Editing call using Gemini image models
-  async function callGeminiImageEditOrGen(model, parts, systemInstruction, timeoutMs) {
-    var cleanKey = (API_KEY || '').trim();
-    if (!cleanKey) throw new Error('Gemini API key is missing. Tap Settings → Update Gemini API Key.');
+  function openRouterMessages(contents, systemInstruction) {
+    var messages = [];
+    if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
+    (contents || []).forEach(function (entry) {
+      var role = entry.role === 'model' || entry.role === 'assistant' ? 'assistant' : 'user';
+      var parts = Array.isArray(entry.parts) ? entry.parts : [];
+      var textParts = [];
+      var imageParts = [];
+      parts.forEach(function (part) {
+        if (part && typeof part.text === 'string') textParts.push(part.text);
+        if (part && part.inlineData && part.inlineData.data) {
+          var mime = part.inlineData.mimeType || 'image/jpeg';
+          imageParts.push({ type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + part.inlineData.data } });
+        }
+      });
+      var content = [];
+      if (textParts.length) content.push({ type: 'text', text: textParts.join('\\n') });
+      content = content.concat(imageParts);
+      messages.push({ role: role, content: content.length ? content : '' });
+    });
+    return messages;
+  }
 
-    var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    // Image generation can take noticeably longer than a normal chat response.
-    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 90000) : null;
-    var payload = {
-      contents: [{ role: 'user', parts: parts }],
-      generationConfig: {
-        responseModalities: ['TEXT', 'IMAGE'],
-        candidateCount: 1
-      }
-    };
-    if (systemInstruction) {
-      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+  function extractOpenRouterResult(data) {
+    var message = data && data.choices && data.choices[0] && data.choices[0].message;
+    var text = message && typeof message.content === 'string' ? message.content : '';
+    var images = [];
+    if (message && Array.isArray(message.images)) {
+      message.images.forEach(function (item) {
+        var url = item && item.image_url && item.image_url.url;
+        if (url) images.push({ url: url, caption: 'Generated image' });
+      });
     }
+    if (message && Array.isArray(message.content)) {
+      message.content.forEach(function (item) {
+        if (item && item.type === 'image_url' && item.image_url && item.image_url.url) {
+          images.push({ url: item.image_url.url, caption: 'Generated image' });
+        }
+        if (item && item.type === 'text' && item.text) text += (text ? '\\n' : '') + item.text;
+      });
+    }
+    return { text: text.trim(), generatedImages: images };
+  }
 
+  async function openRouterRequest(model, messages, timeoutMs, modalities) {
+    var cleanKey = (API_KEY || '').trim();
+    if (!cleanKey) throw new Error('OpenRouter API key is missing. Tap Settings → Update OpenRouter API Key.');
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 60000) : null;
+    var payload = { model: model, messages: messages, temperature: 0.7 };
+    if (modalities) payload.modalities = modalities;
     try {
-      var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(cleanKey);
-      var fetchOpts = {
+      var opts = {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Authorization': 'Bearer ' + cleanKey,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': window.location.origin || 'https://localhost',
+          'X-Title': 'J.A.R.V.I.S Mobile Edition'
+        },
         body: JSON.stringify(payload)
       };
-      if (controller) fetchOpts.signal = controller.signal;
-
-      var response = await fetch(url, fetchOpts);
+      if (controller) opts.signal = controller.signal;
+      var response = await fetch('https://openrouter.ai/api/v1/chat/completions', opts);
       var data = await response.json().catch(function () { return {}; });
-      if (!response.ok || (data && data.error)) {
-        var apiMessage = data && data.error && data.error.message;
-        throw new Error(apiMessage || ('Image request failed (' + response.status + ') for ' + model + '.'));
+      if (!response.ok || data.error) {
+        var msg = data && data.error && (data.error.message || data.error.metadata && data.error.metadata.raw) ||
+          ('OpenRouter request failed (' + response.status + ').');
+        var error = new Error(msg);
+        error.status = response.status;
+        throw error;
       }
-      var extracted = extractGeminiParts(data);
-      if (!extracted.generatedImages.length) {
-        var blockReason = data && data.promptFeedback && data.promptFeedback.blockReason;
-        var finishReason = data && data.candidates && data.candidates[0] && data.candidates[0].finishReason;
-        throw new Error(blockReason ? ('Google blocked this image request: ' + blockReason) :
-          ('The model ' + model + ' returned no image' + (finishReason ? ' (reason: ' + finishReason + ')' : '') + '.'));
-      }
-      return extracted;
-    } catch (e) {
-      if (e && e.name === 'AbortError') {
-        throw new Error('Image generation timed out. Try a shorter prompt or try again.');
-      }
-      throw e;
+      return extractOpenRouterResult(data);
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw new Error('Request timed out. Please try again.');
+      throw err;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
   }
 
+  async function callGeminiImageEditOrGen(model, parts, systemInstruction, timeoutMs) {
+    var messages = openRouterMessages([{ role: 'user', parts: parts }], systemInstruction);
+    var result = await openRouterRequest(model, messages, timeoutMs || 90000, ['image', 'text']);
+    if (!result.generatedImages.length) {
+      throw new Error('The selected OpenRouter model did not return an image. Choose a model that explicitly supports image generation/output.');
+    }
+    return result;
+  }
+
   async function callGeminiModel(model, contents, systemInstruction, useGoogleSearch, timeoutMs) {
-    var cleanKey = (API_KEY || '').trim();
-    if (!cleanKey) {
-      throw new Error('Gemini API key is missing. Tap Settings → Update Gemini API Key.');
-    }
-
-    var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 22000) : null;
-
-    var payload = { contents: contents };
-    if (systemInstruction) {
-      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
-    }
-    if (useGoogleSearch) {
-      payload.tools = [{ google_search: {} }];
-    }
-
-    try {
-      var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(cleanKey);
-      var fetchOpts = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      };
-      if (controller) fetchOpts.signal = controller.signal;
-
-      var response = await fetch(url, fetchOpts);
-      var data = await response.json().catch(function () { return {}; });
-
-      if (!response.ok || (data && data.error)) {
-        var msg = (data && data.error && data.error.message) || ('Gemini request failed (' + response.status + ').');
-        var err = new Error(msg);
-        err.status = response.status;
-        throw err;
-      }
-
-      var extracted = extractGeminiParts(data);
-      if (!extracted.text && !extracted.generatedImages.length) {
-        throw new Error('Gemini returned an empty response.');
-      }
-      return {
-        reply: extracted.text || 'Here is your requested visual result, Boss.',
-        sources: extractGroundingSources(data),
-        directImages: extracted.generatedImages
-      };
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        throw new Error('Request timed out. Please try again.');
-      }
-      throw err;
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-    }
+    var messages = openRouterMessages(contents, systemInstruction);
+    var result = await openRouterRequest(model, messages, timeoutMs || 30000);
+    if (!result.text && !result.generatedImages.length) throw new Error('OpenRouter returned an empty response.');
+    return {
+      reply: result.text || 'Here is your requested result, Boss.',
+      sources: [],
+      directImages: result.generatedImages
+    };
   }
 
   async function requestGeminiReply(userText, attachmentPart, onStatus) {
@@ -409,7 +345,7 @@
     if (!cleanKey) {
       cleanKey = promptForApiKey(true);
       if (!cleanKey) {
-        throw new Error('Gemini API key is required. Tap Settings → Update Gemini API Key.');
+        throw new Error('OpenRouter API key is required. Tap Settings → Update OpenRouter API Key.');
       }
     }
 
@@ -457,7 +393,7 @@
       currentParts.push({ text: 'Analyze this attachment and explain clearly in English.' });
     }
 
-    var modelSets = await discoverModelsList(cleanKey);
+    var modelSets = await discoverModelsList();
     var sysInstruction = getSystemInstruction();
 
     // If an image is provided for editing OR user explicitly asked to generate/edit a realistic image, try native IMAGE modality models first
@@ -467,10 +403,7 @@
       if (typeof onStatus === 'function') {
         onStatus(effectiveImagePart ? (BOT_NAME + ' is editing your image...') : (BOT_NAME + ' is creating realistic photography...'));
       }
-      var imgPool = [];
-      modelSets.imageModels.concat(IMAGE_GEN_MODELS).forEach(function (m) {
-        if (imgPool.indexOf(m) === -1) imgPool.push(m);
-      });
+      var imgPool = [SELECTED_MODEL && SELECTED_MODEL !== 'auto' ? SELECTED_MODEL : IMAGE_GEN_MODELS[0]];
 
       var imageErrors = [];
       for (var im = 0; im < imgPool.length; im++) {
@@ -489,7 +422,7 @@
         }
       }
       var imageFailure = imageErrors.length ? imageErrors[imageErrors.length - 1] : 'No compatible image model was available.';
-      throw new Error('JARVIS could not generate an image. ' + imageFailure + ' Check that image generation is available for your Gemini API key and that billing/usage limits are enabled, then try again.');
+      throw new Error('JARVIS could not generate an image. ' + imageFailure + ' Check that the selected OpenRouter model supports image generation and that your OpenRouter account has sufficient credits.');
     }
 
     var contents = historySlice.concat([{ role: 'user', parts: currentParts }]);
@@ -497,7 +430,7 @@
     if (SELECTED_MODEL && SELECTED_MODEL !== 'auto') {
       candidatePool.push(SELECTED_MODEL);
     }
-    modelSets.textModels.concat(PRIORITY_MODELS).forEach(function (m) {
+    (SELECTED_MODEL && SELECTED_MODEL !== 'auto' ? [] : PRIORITY_MODELS).forEach(function (m) {
       if (candidatePool.indexOf(m) === -1) candidatePool.push(m);
     });
 
@@ -542,7 +475,7 @@
       }
     }
 
-    throw lastError || new Error('Unable to reach Gemini. Check your API key or internet connection.');
+    throw lastError || new Error('Unable to reach OpenRouter. Check your API key, model availability, credits, or internet connection.');
   }
 
   // ===== 3. MEMORY & UI REFERENCES =====
