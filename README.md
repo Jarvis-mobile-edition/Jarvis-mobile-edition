@@ -1,10 +1,10 @@
-# J.A.R.V.I.S — Brain v3.8 (Cobalt Blue Edition)
+# J.A.R.V.I.S — Brain v3.8 (ChatGPT & Gemini Style Edition)
 
-A personal AI web assistant powered by `gemini-3.8-flash` and `gemini-3.5-flash-lite`.
+A modern personal AI assistant web application powered by `gemini-3.8-flash` and `gemini-3.5-flash-lite`.
 
 ## Features
-- **Instant Wake-Up on Launch**: Wakes up automatically when opened with a time-aware greeting, rotating Pro Tips, and active core orb.
-- **Realistic Photography Display**: Fetches real high-resolution photography from Wikimedia Commons (with real-photo fallback) instead of placeholder banners, complete with full-screen lightbox and download support.
-- **Brain v3.8 with Pro Tips & Follow-Up Suggestions**: Answers any question thoroughly, adds a practical **Pro Tip**, and generates clickable follow-up suggestion chips.
-- **Live Camera & File Attachments**: Capture photos with your device camera or attach images, PDFs, code, and text files.
-- **Voice Output Control**: Toggle spoken replies ON/OFF anytime in Settings (voice recognition/mic input removed).
+- **Voice Assistant ON / OFF**: Toggle spoken replies ON or OFF with one click from the top header pill (`VOICE: ON / OFF`) or in Settings.
+- **ChatGPT & Gemini Interface**: Top-bar model selector (`Brain 3.8 Pro` / `3.5 Fast`), rich Markdown rendering (headings, lists, inline code, and syntax blocks with one-click **Copy code**), and per-message **Copy**, **Read Aloud**, and **Regenerate** actions.
+- **Realistic Photography Display**: Fetches real high-resolution photography with a full-screen lightbox and HD download button.
+- **Pro Tips & Smart Follow-Up Chips**: Answers any question thoroughly, adds a practical **Pro Tip**, and provides clickable follow-up suggestion chips.
+- **Instant Wake-Up & Camera/File Attachments**: Wakes up immediately on launch with a time-aware greeting and supports live camera capture and document/image uploads.
