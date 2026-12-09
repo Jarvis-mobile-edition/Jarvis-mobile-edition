@@ -9,7 +9,8 @@
     'google/gemini-2.5-flash'
   ];
   // Image generation is provider/model dependent on OpenRouter.
-  var IMAGE_GEN_MODELS = ['google/gemini-2.5-flash-image-preview'];
+  // Active OpenRouter image model. Image requests use this independently of the text-chat model selector.
+  var IMAGE_GEN_MODELS = ['google/gemini-3.1-flash-image'];
   var DISCOVERED_MODELS = [];
   var DISCOVERED_IMAGE_MODELS = [];
 
@@ -403,7 +404,8 @@
       if (typeof onStatus === 'function') {
         onStatus(effectiveImagePart ? (BOT_NAME + ' is editing your image...') : (BOT_NAME + ' is creating realistic photography...'));
       }
-      var imgPool = [SELECTED_MODEL && SELECTED_MODEL !== 'auto' ? SELECTED_MODEL : IMAGE_GEN_MODELS[0]];
+      // Never send image requests to the selected text model: many chat models cannot return images.
+      var imgPool = IMAGE_GEN_MODELS.slice();
 
       var imageErrors = [];
       for (var im = 0; im < imgPool.length; im++) {
@@ -678,7 +680,11 @@
 
   if (modelSelect) {
     var validOption = Array.from(modelSelect.options).some(function (o) { return o.value === SELECTED_MODEL; });
-    modelSelect.value = validOption ? SELECTED_MODEL : 'auto';
+    if (!validOption) {
+      SELECTED_MODEL = 'auto';
+      localStorage.setItem(MODEL_KEY, SELECTED_MODEL);
+    }
+    modelSelect.value = SELECTED_MODEL;
     modelSelect.addEventListener('change', function () {
       SELECTED_MODEL = modelSelect.value;
       localStorage.setItem(MODEL_KEY, SELECTED_MODEL);
