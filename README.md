@@ -1,16 +1,10 @@
-# J.A.R.V.I.S — Mobile & Web Edition (Cobalt Blue)
+# J.A.R.V.I.S — Brain v3.8 (Cobalt Blue Edition)
 
-A personal AI assistant web application powered by Google Gemini.
+A personal AI web assistant powered by `gemini-3.8-flash` and `gemini-3.5-flash-lite`.
 
 ## Features
-- **Cobalt Blue Theme**: Cohesive dark and light modes with animated core orb.
-- **Live Camera Scanner**: Capture photos directly from your front or rear camera and send them to J.A.R.V.I.S for visual analysis.
-- **File & Image Attachments**: Upload images, PDFs, code, CSVs, and text documents with live preview chips.
-- **On-Screen Photo Display**: Ask J.A.R.V.I.S to show or provide photos and view/expand them right inside the chat.
-- **Voice Assistant Toggle**: Enable or disable spoken voice replies anytime in Settings, alongside 20 voice styles, multi-language support, and wake-word detection.
-
-## Project Structure
-- `index.html` — Main UI layout, camera scanner modal, photo lightbox, and settings drawer.
-- `Style.css` — Cobalt blue design system, responsive sidebar, chat bubbles, and animations.
-- `Script.js` — Gemini API integration, camera/file handlers, photo renderer, TTS toggle, and voice recognition.
-- `manifest.json` — Progressive Web App (PWA) manifest linked in `index.html`.
+- **Instant Wake-Up on Launch**: Wakes up automatically when opened with a time-aware greeting, rotating Pro Tips, and active core orb.
+- **Realistic Photography Display**: Fetches real high-resolution photography from Wikimedia Commons (with real-photo fallback) instead of placeholder banners, complete with full-screen lightbox and download support.
+- **Brain v3.8 with Pro Tips & Follow-Up Suggestions**: Answers any question thoroughly, adds a practical **Pro Tip**, and generates clickable follow-up suggestion chips.
+- **Live Camera & File Attachments**: Capture photos with your device camera or attach images, PDFs, code, and text files.
+- **Voice Output Control**: Toggle spoken replies ON/OFF anytime in Settings (voice recognition/mic input removed).
