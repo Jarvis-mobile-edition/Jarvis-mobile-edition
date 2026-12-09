@@ -80,7 +80,7 @@ function getSystemInstruction() {
     `RESPONSE GUIDELINES:\n` +
     `1. Answer ANY question accurately, clearly, and thoroughly using clean Markdown formatting (headings with ###, bullet lists with *, bold text with **, and fenced code blocks \`\`\`lang ... \`\`\`).\n` +
     `2. Always include a concise, practical **Pro Tip** or **Smart Suggestion**.\n` +
-    `3. REALISTIC PHOTOS: Whenever ${USER_NAME} asks to see, show, get, or find photos, pictures, or images of anything, output 1 to 2 tags formatted strictly as [[PHOTO: clean 2-4 word search subject in English]] (for example: [[PHOTO: red rose dew drops]]).\n` +
+    `3. REALISTIC PHOTOS (ONLY WHEN REQUESTED): ONLY output [[PHOTO: clean 2-4 word search subject in English]] when ${USER_NAME} EXPLICITLY asks to see, show, get, or create a photo, picture, image, or wallpaper, OR when 'Create images' mode is active. NEVER output [[PHOTO: ...]] for normal questions, greetings, explanations, or general search.\n` +
     `4. FOLLOW-UP SUGGESTIONS: At the end of your reply, include 2 short clickable follow-up prompts formatted strictly as [[SUGGEST: short follow-up prompt]].`
   );
 }
@@ -297,8 +297,8 @@ function syncVoiceToggleUI() {
   if (voiceAssistantToggle) voiceAssistantToggle.checked = VOICE_OUTPUT_ENABLED;
   if (voicePillBtn) voicePillBtn.classList.toggle('on', VOICE_OUTPUT_ENABLED);
   if (voicePillLabel) voicePillLabel.textContent = VOICE_OUTPUT_ENABLED ? 'VOICE: ON' : 'VOICE: OFF';
-  if (!VOICE_OUTPUT_ENABLED && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+  if (!VOICE_OUTPUT_ENABLED) {
+    stopSpeaking();
   }
 }
 
@@ -677,7 +677,10 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePro
   const photoRegex = /\[\[PHOTO:\s*([^\]]+)\]\]/gi;
   const suggestRegex = /\[\[SUGGEST:\s*([^\]]+)\]\]/gi;
 
-  const photoMatches = [...strippedPrefix.matchAll(photoRegex)];
+  const explicitPhotoIntent =
+    usedModeLabel === 'Create images' ||
+    /\b(photo|photos|image|images|picture|pictures|pic|pics|wallpaper|wallpapers|draw|generate image|show me a|show a)\b/i.test(sourcePrompt || '');
+  const photoMatches = explicitPhotoIntent ? [...strippedPrefix.matchAll(photoRegex)] : [];
   const suggestMatches = [...strippedPrefix.matchAll(suggestRegex)];
 
   const cleanText = strippedPrefix
@@ -774,8 +777,8 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePro
     const speakBtn = document.createElement('button');
     speakBtn.type = 'button';
     speakBtn.className = 'msg-action-btn';
-    speakBtn.textContent = '🔊 Read Aloud';
-    speakBtn.addEventListener('click', () => speak(cleanText, true));
+    speakBtn.textContent = '🔊 Read Aloud: OFF';
+    speakBtn.addEventListener('click', () => speak(cleanText, true, speakBtn));
 
     toolbar.append(copyBtn, speakBtn);
 
@@ -1159,9 +1162,33 @@ if (voiceSelect) {
   });
 }
 
-function speak(text, forceTest = false) {
+let ACTIVE_SPEAK_BTN = null;
+
+function resetActiveSpeakBtn() {
+  if (ACTIVE_SPEAK_BTN) {
+    ACTIVE_SPEAK_BTN.textContent = '🔊 Read Aloud: OFF';
+    ACTIVE_SPEAK_BTN.classList.remove('active');
+    ACTIVE_SPEAK_BTN = null;
+  }
+}
+
+function stopSpeaking() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  resetActiveSpeakBtn();
+}
+
+function speak(text, forceTest = false, triggerBtn = null) {
   if (!forceTest && !VOICE_OUTPUT_ENABLED) return;
   if (!('speechSynthesis' in window)) return;
+
+  // Toggle OFF if this Read Aloud button is currently active
+  if (triggerBtn && ACTIVE_SPEAK_BTN === triggerBtn) {
+    stopSpeaking();
+    return;
+  }
+
   const clean = String(text || '')
     .replace(/\[\[PHOTO:[^\]]+\]\]/gi, '')
     .replace(/\[\[SUGGEST:[^\]]+\]\]/gi, '')
@@ -1170,7 +1197,8 @@ function speak(text, forceTest = false) {
     .trim();
   if (!clean) return;
 
-  window.speechSynthesis.cancel();
+  stopSpeaking();
+
   const utter = new SpeechSynthesisUtterance(clean);
   const styleIdx = Number(voiceSelect?.value || 0);
   const style = VOICE_STYLES[styleIdx] || VOICE_STYLES[0];
@@ -1185,6 +1213,15 @@ function speak(text, forceTest = false) {
   utter.lang = targetLang;
   utter.pitch = style.pitch;
   utter.rate = style.rate;
+
+  if (triggerBtn) {
+    ACTIVE_SPEAK_BTN = triggerBtn;
+    triggerBtn.textContent = '🔊 Read Aloud: ON';
+    triggerBtn.classList.add('active');
+  }
+
+  utter.onend = () => resetActiveSpeakBtn();
+  utter.onerror = () => resetActiveSpeakBtn();
   window.speechSynthesis.speak(utter);
 }
 
