@@ -4,32 +4,33 @@ const USER_NAME = 'Boss';
 const BOT_NAME = 'JARVIS';
 const LANGUAGE_KEY = 'jarvis_selected_language_v2';
 const VOICE_ENABLED_KEY = 'jarvis_voice_output_enabled_v1';
+const WAKEUP_GREETING_KEY = 'jarvis_wakeup_greeting_v1';
 const VOICE_INDEX_KEY = 'jarvis_selected_voice_index_v1';
 
 const LANGUAGES = {
   'en-IN': {
     label: 'English',
-    promptRule: `IMPORTANT: You must reply strictly and exclusively in English. Never use Kannada, Telugu, or Hindi script. Address the user as ${USER_NAME}. Keep replies clear, warm, concise, and easy to speak aloud.`
+    promptRule: `IMPORTANT: Reply strictly and exclusively in English. Address the user as ${USER_NAME}. Be intelligent, thorough, helpful, and clear.`
   },
   'kn-IN': {
     label: 'Kannada',
-    promptRule: `Reply clearly in natural spoken Kannada (ಕನ್ನಡ script), addressing the user as ${USER_NAME}. Use simple, everyday Kannada words so text-to-speech pronounces them cleanly.`
+    promptRule: `Reply clearly in natural spoken Kannada (ಕನ್ನಡ script), addressing the user as ${USER_NAME}.`
   },
   'hi-IN': {
     label: 'Hindi',
-    promptRule: `Reply clearly in natural Hindi (हिन्दी script), addressing the user as ${USER_NAME}. Keep replies concise and easy to speak aloud.`
+    promptRule: `Reply clearly in natural Hindi (हिन्दी script), addressing the user as ${USER_NAME}.`
   },
   'te-IN': {
     label: 'Telugu',
-    promptRule: `Reply clearly in natural Telugu (తెలుగు script), addressing the user as ${USER_NAME}. Keep replies concise and easy to speak aloud.`
+    promptRule: `Reply clearly in natural Telugu (తెలుగు script), addressing the user as ${USER_NAME}.`
   },
   'ta-IN': {
     label: 'Tamil',
-    promptRule: `Reply clearly in natural Tamil (தமிழ் script), addressing the user as ${USER_NAME}. Keep replies concise and easy to speak aloud.`
+    promptRule: `Reply clearly in natural Tamil (தமிழ் script), addressing the user as ${USER_NAME}.`
   },
   'ml-IN': {
     label: 'Malayalam',
-    promptRule: `Reply clearly in natural Malayalam (മലയാളം script), addressing the user as ${USER_NAME}. Keep replies concise and easy to speak aloud.`
+    promptRule: `Reply clearly in natural Malayalam (മലയാളം script), addressing the user as ${USER_NAME}.`
   }
 };
 
@@ -37,13 +38,18 @@ let SELECTED_LANG = localStorage.getItem(LANGUAGE_KEY) || 'en-IN';
 if (!LANGUAGES[SELECTED_LANG]) SELECTED_LANG = 'en-IN';
 
 let VOICE_OUTPUT_ENABLED = localStorage.getItem(VOICE_ENABLED_KEY) !== 'false';
+let WAKEUP_GREETING_ENABLED = localStorage.getItem(WAKEUP_GREETING_KEY) !== 'false';
 
 function getSystemInstruction() {
   const langRule = (LANGUAGES[SELECTED_LANG] || LANGUAGES['en-IN']).promptRule;
+  const nowStr = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
   return (
-    `You are ${BOT_NAME}, a smart, helpful personal AI assistant for ${USER_NAME}. ${langRule} ` +
-    `If the user asks you to show, display, generate, or provide photos, pictures, or images on screen, include 1 to 3 tags formatted strictly as [[PHOTO: detailed visual description in English]] on separate lines so the interface displays them on screen. ` +
-    `If you do not know something, say so plainly.`
+    `You are ${BOT_NAME} (Brain v3.8), an advanced, highly intelligent personal AI assistant for ${USER_NAME}. Current date and time: ${nowStr}. ${langRule}\n\n` +
+    `CORE CAPABILITIES:\n` +
+    `1. Answer ANY question accurately, thoughtfully, and completely—whether science, coding, daily life, math, writing, general knowledge, or advice.\n` +
+    `2. Proactively include a concise, practical **Pro Tip** or **Smart Suggestion** relevant to ${USER_NAME}'s question.\n` +
+    `3. REALISTIC PHOTOS: Whenever ${USER_NAME} asks to see, show, get, or find photos, pictures, or images of anything, output 1 to 2 tags formatted strictly as [[PHOTO: clean 2-4 word search subject in English]] (for example: [[PHOTO: red rose dew drops]] or [[PHOTO: blue sports car]]). Keep the tag concise so real high-resolution photography can be fetched.\n` +
+    `4. FOLLOW-UP SUGGESTIONS: At the end of your reply, optionally include 2 short clickable follow-up ideas formatted strictly as [[SUGGEST: short follow-up prompt]].`
   );
 }
 
@@ -122,7 +128,7 @@ async function callGeminiModel(model, contents, systemInstruction = getSystemIns
 }
 
 async function requestGeminiReply(userText, attachmentPart = null, onStatus = null) {
-  const filteredHistory = MEMORY.slice(-16).filter(m => {
+  const filteredHistory = MEMORY.slice(-18).filter(m => {
     if (SELECTED_LANG === 'en-IN' && m.role === 'model' && /[\u0C00-\u0D7F\u0900-\u097F]/.test(m.text)) {
       return false;
     }
@@ -160,7 +166,7 @@ async function requestGeminiReply(userText, attachmentPart = null, onStatus = nu
         if (/api key/i.test(err.message)) throw err;
       }
       if (i < GEMINI_MODELS.length - 1 && typeof onStatus === 'function') {
-        onStatus('Primary model busy, trying backup model...');
+        onStatus('Primary brain busy, switching to backup core...');
       }
     }
   }
@@ -186,9 +192,6 @@ const chat = document.getElementById('chat');
 const conversationStage = document.getElementById('conversation-stage');
 const input = document.getElementById('msg');
 const sendBtn = document.getElementById('send');
-const micBtn = document.getElementById('mic-btn');
-const wakeBtn = document.getElementById('wake-btn');
-const wakeStatus = document.getElementById('wake-status');
 const clearBtn = document.getElementById('clear-btn');
 const newChatBtn = document.getElementById('new-chat');
 const camBtn = document.getElementById('cam-btn');
@@ -212,13 +215,13 @@ const languageSelect = document.getElementById('language-select');
 const themeSelect = document.getElementById('theme-select');
 const voiceSelect = document.getElementById('voice-select');
 const voiceAssistantToggle = document.getElementById('voice-assistant-toggle');
+const wakeupGreetingToggle = document.getElementById('wakeup-greeting-toggle');
 const testVoiceBtn = document.getElementById('test-voice-btn');
-const enrollVoiceBtn = document.getElementById('enroll-voice-btn');
-const resetVoiceLockBtn = document.getElementById('reset-voice-lock-btn');
-const voiceLockStatus = document.getElementById('voice-lock-status');
 const clearMemorySetting = document.getElementById('clear-memory-setting');
 const thinkingStatus = document.getElementById('thinking-status');
 const thinkingLabel = document.getElementById('thinking-label');
+const welcomeGreeting = document.getElementById('welcome-greeting');
+const welcomeTip = document.getElementById('welcome-tip');
 
 // Camera & Lightbox Elements
 const cameraModal = document.getElementById('camera-modal');
@@ -235,6 +238,7 @@ const lightboxClose = document.getElementById('lightbox-close');
 
 if (languageSelect) languageSelect.value = SELECTED_LANG;
 if (voiceAssistantToggle) voiceAssistantToggle.checked = VOICE_OUTPUT_ENABLED;
+if (wakeupGreetingToggle) wakeupGreetingToggle.checked = WAKEUP_GREETING_ENABLED;
 
 // Initialize Blue Core Orb
 (function initOrb() {
@@ -244,7 +248,7 @@ if (voiceAssistantToggle) voiceAssistantToggle.checked = VOICE_OUTPUT_ENABLED;
       new window.Orbs(container, {
         color: '#2e7dff',
         secondaryColor: '#6ba4ff',
-        speed: 1.4
+        speed: 1.5
       });
     } catch (e) {}
   }
@@ -315,11 +319,11 @@ function saveMemory() {
   }
 }
 
-// ===== 3. ON-SCREEN PHOTO RENDERER & LIGHTBOX =====
+// ===== 3. REALISTIC PHOTO FETCHER (WIKIMEDIA COMMONS REAL PHOTOGRAPHY + REAL PHOTO FALLBACK) =====
 function openLightbox(url, caption) {
   if (!photoLightbox || !lightboxImg) return;
   lightboxImg.src = url;
-  if (lightboxTitle) lightboxTitle.textContent = caption || 'Visual Display';
+  if (lightboxTitle) lightboxTitle.textContent = caption || 'Realistic Original Photo';
   if (lightboxDownload) lightboxDownload.href = url;
   photoLightbox.hidden = false;
 }
@@ -331,31 +335,61 @@ photoLightbox?.addEventListener('click', (e) => {
   if (e.target === photoLightbox) photoLightbox.hidden = true;
 });
 
-function renderPhotosInBubble(bubbleNode, rawText) {
+async function fetchRealisticPhotoUrl(query, offset = 0) {
+  const cleanQuery = String(query || 'nature').replace(/[^\w\s-]/g, ' ').trim();
+  const keywords = cleanQuery.split(/\s+/).slice(0, 4).join(',');
+  const fallbackUrl = `https://loremflickr.com/800/600/${encodeURIComponent(keywords || 'nature')}?lock=${Date.now() % 10000 + offset}`;
+
+  try {
+    const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanQuery + ' filetype:bitmap')}&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|size&iiurlwidth=900&format=json&origin=*`;
+    const res = await fetch(apiUrl);
+    if (!res.ok) return fallbackUrl;
+    const data = await res.json();
+    const pages = Object.values(data?.query?.pages || {});
+    const validPhotos = pages
+      .map(p => p?.imageinfo?.[0])
+      .filter(info => info && (info.thumburl || info.url) && !/\.svg$/i.test(info.url || ''));
+
+    if (validPhotos.length > 0) {
+      const chosen = validPhotos[offset % validPhotos.length];
+      return chosen.thumburl || chosen.url;
+    }
+  } catch (e) {}
+
+  return fallbackUrl;
+}
+
+async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText) {
   if (!bubbleNode) return;
   const photoRegex = /\[\[PHOTO:\s*([^\]]+)\]\]/gi;
-  const matches = [...String(rawText || '').matchAll(photoRegex)];
-  const cleanText = String(rawText || '').replace(photoRegex, '').trim();
+  const suggestRegex = /\[\[SUGGEST:\s*([^\]]+)\]\]/gi;
+
+  const photoMatches = [...String(rawText || '').matchAll(photoRegex)];
+  const suggestMatches = [...String(rawText || '').matchAll(suggestRegex)];
+
+  const cleanText = String(rawText || '')
+    .replace(photoRegex, '')
+    .replace(suggestRegex, '')
+    .trim();
 
   bubbleNode.innerText = cleanText;
 
-  if (matches.length > 0) {
+  if (photoMatches.length > 0) {
     const grid = document.createElement('div');
     grid.className = 'chat-image-grid';
 
-    matches.forEach((m, idx) => {
-      const prompt = m[1].trim();
-      const seed = Math.floor(Math.random() * 100000) + idx;
-      const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=640&height=480&nologo=true&seed=${seed}`;
-
+    for (let idx = 0; idx < photoMatches.length; idx++) {
+      const prompt = photoMatches[idx][1].trim();
       const card = document.createElement('div');
       card.className = 'chat-photo-card';
 
+      const header = document.createElement('div');
+      header.className = 'chat-photo-header';
+      header.innerHTML = `<span>📸 REALISTIC ORIGINAL PHOTO</span><span>HD</span>`;
+
       const img = document.createElement('img');
-      img.src = imgUrl;
       img.alt = prompt;
       img.loading = 'lazy';
-      img.addEventListener('click', () => openLightbox(imgUrl, prompt));
 
       const footer = document.createElement('div');
       footer.className = 'chat-photo-actions';
@@ -368,15 +402,38 @@ function renderPhotosInBubble(bubbleNode, rawText) {
       const viewBtn = document.createElement('button');
       viewBtn.type = 'button';
       viewBtn.className = 'chat-photo-download';
-      viewBtn.textContent = 'Expand';
-      viewBtn.addEventListener('click', () => openLightbox(imgUrl, prompt));
+      viewBtn.textContent = 'View Original';
 
+      card.append(header, img, footer);
       footer.append(cap, viewBtn);
-      card.append(img, footer);
       grid.appendChild(card);
-    });
+
+      fetchRealisticPhotoUrl(prompt, idx).then((realUrl) => {
+        img.src = realUrl;
+        img.addEventListener('click', () => openLightbox(realUrl, prompt));
+        viewBtn.addEventListener('click', () => openLightbox(realUrl, prompt));
+        scrollConversationToBottom();
+      });
+    }
 
     bubbleNode.appendChild(grid);
+    scrollConversationToBottom();
+  }
+
+  if (suggestMatches.length > 0) {
+    const row = document.createElement('div');
+    row.className = 'ai-followups';
+    suggestMatches.forEach((m) => {
+      const suggestionText = m[1].trim();
+      if (!suggestionText) return;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'followup-chip';
+      chip.textContent = `💡 ${suggestionText}`;
+      chip.addEventListener('click', () => handleSend(suggestionText));
+      row.appendChild(chip);
+    });
+    bubbleNode.appendChild(row);
     scrollConversationToBottom();
   }
 }
@@ -404,7 +461,7 @@ function add(text, role = 'ai', attachmentMeta = null) {
     textSpan.innerText = text;
     div.appendChild(textSpan);
   } else if (role === 'ai') {
-    renderPhotosInBubble(div, text);
+    renderPhotosAndSuggestionsInBubble(div, text);
   } else {
     div.innerText = text;
   }
@@ -471,7 +528,7 @@ function scrollConversationToBottom() {
 
 function setReply(node, text) {
   if (!node) return;
-  renderPhotosInBubble(node, text);
+  renderPhotosAndSuggestionsInBubble(node, text);
   scrollConversationToBottom();
 }
 
@@ -740,6 +797,7 @@ function speak(text, forceTest = false) {
   if (!('speechSynthesis' in window)) return;
   const clean = String(text || '')
     .replace(/\[\[PHOTO:[^\]]+\]\]/gi, '')
+    .replace(/\[\[SUGGEST:[^\]]+\]\]/gi, '')
     .replace(/[*#_`]/g, '')
     .trim();
   if (!clean) return;
@@ -770,162 +828,58 @@ voiceAssistantToggle?.addEventListener('change', () => {
   }
 });
 
+wakeupGreetingToggle?.addEventListener('change', () => {
+  WAKEUP_GREETING_ENABLED = wakeupGreetingToggle.checked;
+  localStorage.setItem(WAKEUP_GREETING_KEY, String(WAKEUP_GREETING_ENABLED));
+});
+
 testVoiceBtn?.addEventListener('click', () => {
   speak(`Systems online and ready, ${USER_NAME}.`, true);
 });
 
-// ===== 7. SPEAKER VOICEPRINT LOCK & SPEECH RECOGNITION =====
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const VOICEPRINT_KEY = 'jarvis_boss_voiceprint_v2';
-let BOSS_VOICEPRINT = null;
-try {
-  const savedVp = JSON.parse(localStorage.getItem(VOICEPRINT_KEY) || 'null');
-  if (savedVp && typeof savedVp.msPerChar === 'number') {
-    BOSS_VOICEPRINT = savedVp;
+// ===== 7. INSTANT WAKE-UP WHEN OPENED =====
+const DAILY_TIPS = [
+  'Pro Tip: Ask me to "Show realistic photos of..." any subject to view real high-resolution photography on screen.',
+  'Pro Tip: Tap the camera icon to scan documents, objects, or notes and get instant analysis.',
+  'Pro Tip: Upload PDFs, code files, or CSVs with the paperclip icon—I can summarize, debug, or rewrite them.',
+  'Pro Tip: Ask me for step-by-step plans, coding help, or creative ideas—I will always include smart next steps.'
+];
+
+function wakeUpJarvis(isTabReturn = false) {
+  document.body.classList.add('system-awake');
+  const hour = new Date().getHours();
+  const timeGreeting =
+    hour < 12 ? `Good morning, ${USER_NAME}.` :
+    hour < 17 ? `Good afternoon, ${USER_NAME}.` :
+    `Good evening, ${USER_NAME}.`;
+
+  const tip = DAILY_TIPS[Math.floor(Math.random() * DAILY_TIPS.length)];
+
+  if (welcomeGreeting) welcomeGreeting.textContent = timeGreeting;
+  if (welcomeTip) welcomeTip.textContent = tip;
+
+  if (!WAKEUP_GREETING_ENABLED) return;
+
+  if (MEMORY.length > 0 && chat && !isTabReturn) {
+    const banner = document.createElement('div');
+    banner.className = 'wake-banner';
+    banner.innerHTML = `<span class="wake-banner-dot"></span><span><strong>${BOT_NAME} Awake:</strong> ${timeGreeting} ${tip}</span>`;
+    chat.appendChild(banner);
+    scrollConversationToBottom();
   }
-} catch (e) {}
 
-let isEnrolling = false;
-let wakeEnabled = true;
-let wakeRecognition = null;
-
-function updateVoiceLockUI() {
-  if (!voiceLockStatus) return;
-  if (BOSS_VOICEPRINT) {
-    const pitchLabel = BOSS_VOICEPRINT.pitchHz ? ` · ${Math.round(BOSS_VOICEPRINT.pitchHz)} Hz` : '';
-    voiceLockStatus.textContent = `Locked to ${USER_NAME}'s Voice${pitchLabel}`;
-    voiceLockStatus.style.color = '#6ba4ff';
-    if (resetVoiceLockBtn) resetVoiceLockBtn.hidden = false;
-  } else {
-    voiceLockStatus.textContent = 'Unlocked (Responds to any voice)';
-    voiceLockStatus.style.color = '#2e7dff';
-    if (resetVoiceLockBtn) resetVoiceLockBtn.hidden = true;
+  if (!isTabReturn) {
+    setTimeout(() => {
+      speak(`${timeGreeting} J.A.R.V.I.S is online and ready to assist you.`);
+    }, 350);
   }
 }
-updateVoiceLockUI();
 
-function verifyIsBossSpeaking(transcript, durationMs, confidence) {
-  if (!BOSS_VOICEPRINT) return true;
-  const clean = String(transcript || '').trim();
-  if (!clean) return false;
-  if (typeof confidence === 'number' && confidence > 0 && confidence < 0.58) return false;
-  const msPerChar = durationMs / Math.max(1, clean.length);
-  const ratio = Math.abs(msPerChar - BOSS_VOICEPRINT.msPerChar) / Math.max(40, BOSS_VOICEPRINT.msPerChar);
-  return ratio <= 0.75;
-}
-
-function stopWakeListener() {
-  if (wakeRecognition) {
-    try { wakeRecognition.onend = null; wakeRecognition.stop(); } catch (e) {}
-    wakeRecognition = null;
+window.addEventListener('DOMContentLoaded', () => wakeUpJarvis(false));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    wakeUpJarvis(true);
   }
-  document.body.classList.remove('wake-active');
-}
-
-function startWakeListener() {
-  if (!SpeechRecognition || !wakeEnabled || isEnrolling) return;
-  stopWakeListener();
-  try {
-    const rec = new SpeechRecognition();
-    rec.lang = SELECTED_LANG;
-    rec.continuous = true;
-    rec.interimResults = false;
-    let speechStart = Date.now();
-    rec.onspeechstart = () => { speechStart = Date.now(); };
-    rec.onresult = (event) => {
-      const last = event.results[event.results.length - 1];
-      if (!last || !last.isFinal) return;
-      const transcript = last[0].transcript.trim();
-      const confidence = last[0].confidence;
-      const duration = Date.now() - speechStart;
-
-      if (!verifyIsBossSpeaking(transcript, duration, confidence)) return;
-
-      if (/\bjarvis\b/i.test(transcript)) {
-        const command = transcript.replace(/^.*?\bjarvis\b[,:\s]*/i, '').trim();
-        if (command) {
-          handleSend(command);
-        } else {
-          speak(`Yes, ${USER_NAME}?`);
-        }
-      }
-    };
-    rec.onend = () => {
-      if (wakeEnabled && !isEnrolling) setTimeout(startWakeListener, 400);
-    };
-    rec.start();
-    wakeRecognition = rec;
-    document.body.classList.add('wake-active');
-  } catch (e) {}
-}
-
-wakeBtn?.addEventListener('click', () => {
-  wakeEnabled = !wakeEnabled;
-  wakeBtn.classList.toggle('active', wakeEnabled);
-  if (wakeStatus) {
-    wakeStatus.textContent = wakeEnabled ? 'WAKE: ON' : 'WAKE: OFF';
-    wakeStatus.style.color = wakeEnabled ? '#3b82f6' : 'var(--muted)';
-  }
-  if (wakeEnabled) startWakeListener();
-  else stopWakeListener();
-});
-
-enrollVoiceBtn?.addEventListener('click', () => {
-  if (isEnrolling || !SpeechRecognition) return;
-  stopWakeListener();
-  isEnrolling = true;
-  enrollVoiceBtn.disabled = true;
-  enrollVoiceBtn.textContent = '🔵 Say: "Jarvis, it\'s Boss"...';
-  if (voiceLockStatus) {
-    voiceLockStatus.textContent = 'Listening for your voice... Speak now!';
-    voiceLockStatus.style.color = '#2e7dff';
-  }
-
-  const rec = new SpeechRecognition();
-  rec.lang = SELECTED_LANG;
-  const startTime = Date.now();
-  rec.onresult = (e) => {
-    const text = e.results[0][0].transcript.trim();
-    const duration = Math.max(500, Date.now() - startTime);
-    BOSS_VOICEPRINT = { msPerChar: duration / Math.max(1, text.length), sample: text };
-    localStorage.setItem(VOICEPRINT_KEY, JSON.stringify(BOSS_VOICEPRINT));
-    updateVoiceLockUI();
-  };
-  rec.onend = () => {
-    isEnrolling = false;
-    enrollVoiceBtn.disabled = false;
-    enrollVoiceBtn.textContent = '🎙️ Record My Voice (3s)';
-    updateVoiceLockUI();
-    if (wakeEnabled) startWakeListener();
-  };
-  rec.start();
-});
-
-resetVoiceLockBtn?.addEventListener('click', () => {
-  BOSS_VOICEPRINT = null;
-  localStorage.removeItem(VOICEPRINT_KEY);
-  updateVoiceLockUI();
-});
-
-// Single-shot Mic Button
-micBtn?.addEventListener('click', () => {
-  if (!SpeechRecognition) {
-    alert('Speech recognition is not supported in this browser.');
-    return;
-  }
-  stopWakeListener();
-  const rec = new SpeechRecognition();
-  rec.lang = SELECTED_LANG;
-  micBtn.classList.add('listening');
-  rec.onresult = (e) => {
-    const text = e.results[0][0].transcript.trim();
-    if (text) handleSend(text);
-  };
-  rec.onend = () => {
-    micBtn.classList.remove('listening');
-    if (wakeEnabled) startWakeListener();
-  };
-  rec.start();
 });
 
 // ===== 8. SEND MESSAGE HANDLER =====
@@ -954,7 +908,7 @@ async function handleSend(overrideText = null) {
   saveMemory();
 
   const aiBubble = add(`${BOT_NAME}: ...`, 'ai');
-  setThinking(true, `${BOT_NAME} is processing for ${USER_NAME}...`);
+  setThinking(true, `${BOT_NAME} is analyzing & preparing suggestions...`);
 
   try {
     const reply = await requestGeminiReply(
@@ -971,6 +925,7 @@ async function handleSend(overrideText = null) {
     setReply(aiBubble, `${BOT_NAME}: ⚠️ ${errMsg}`);
   } finally {
     setThinking(false);
+    input?.focus();
   }
 }
 
@@ -1012,11 +967,8 @@ settingsScrim?.addEventListener('click', closeSettings);
 languageSelect?.addEventListener('change', () => {
   SELECTED_LANG = languageSelect.value;
   localStorage.setItem(LANGUAGE_KEY, SELECTED_LANG);
-  if (wakeEnabled) startWakeListener();
 });
 
 themeSelect?.addEventListener('change', () => {
   applyTheme(themeSelect.value);
 });
-
-if (wakeEnabled) startWakeListener();
