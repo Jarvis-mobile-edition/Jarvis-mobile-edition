@@ -10,7 +10,7 @@
   <meta name="description" content="J.A.R.V.I.S personal AI assistant for Boss">
   <title>J.A.R.V.I.S — Personal AI</title>
 
-  <link rel="stylesheet" href="Style.css?v=jarvis-boss-blue-v5">
+  <link rel="stylesheet" href="Style.css?v=jarvis-boss-blue-v6">
 
   <!-- Orbs Library -->
   <script src="https://cdn.jsdelivr.net/npm/orbs@latest/dist/orbs.min.js"></script>
@@ -550,10 +550,10 @@
       font-weight: 500;
       transition: all 0.15s ease;
     }
-    .msg-action-btn:hover {
-      background: var(--panel-hover);
-      border-color: var(--border);
-      color: var(--text);
+    .msg-action-btn:hover, .msg-action-btn.active {
+      background: var(--accent-soft);
+      border-color: rgba(46, 125, 255, 0.45);
+      color: var(--accent-2);
     }
 
     /* Realistic In-Chat Photos */
@@ -976,6 +976,6 @@
     </aside>
   </div>
 
-  <script src="Script.js?v=jarvis-boss-blue-v5"></script>
+  <script src="Script.js?v=jarvis-boss-blue-v6"></script>
 </body>
 </html>
