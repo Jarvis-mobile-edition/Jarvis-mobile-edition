@@ -1,0 +1,10 @@
+{
+  "name": "J.A.R.V.I.S — Personal AI",
+  "short_name": "J.A.R.V.I.S",
+  "description": "Personal AI assistant for Boss",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#080a0f",
+  "theme_color": "#2e7dff",
+  "icons": []
+}
