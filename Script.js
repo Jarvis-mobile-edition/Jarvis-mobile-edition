@@ -8,9 +8,12 @@
     'gemini-3.8-flash',
     'gemini-3.5-flash-lite'
   ];
+  // Current Gemini Developer API image-generation models.
+  // Keep the older 2.5 model only as a compatibility fallback.
   var IMAGE_GEN_MODELS = [
-    'gemini-2.5-flash-image',
-    'gemini-2.0-flash-exp-image-generation'
+    'gemini-3.1-flash-lite-image',
+    'gemini-3.1-flash-image',
+    'gemini-2.5-flash-image'
   ];
   var DISCOVERED_MODELS = [];
   var DISCOVERED_IMAGE_MODELS = [];
@@ -108,7 +111,7 @@
       langRule + '\n' + personalRule + '\n' + toolRule + '\n' +
       'RESPONSE GUIDELINES:\n' +
       '1. Answer ANY question accurately, clearly, and thoroughly using clean Markdown formatting (headings with ###, bullet lists with *, bold text with **, and fenced code blocks ```lang ... ```).\n' +
-      '2. IMAGE EDITING & REALISTIC PHOTOS: When ' + USER_NAME + ' provides an image and tells you what to edit or change, apply the exact requested edit faithfully while keeping the rest of the image consistent. When ' + USER_NAME + ' asks for a realistic photo or picture, output 1 to 2 [[PHOTO: realistic camera photograph description in English]] tags.\n' +
+      '2. IMAGE EDITING & REALISTIC PHOTOS: When ' + USER_NAME + ' asks to create or edit an image, generate an actual image using the image output modality. Do not replace the image with a text description or [[PHOTO:...]] tag. When an image-generation request cannot be completed, explain the actual error. Preserve the supplied image subject and requested changes during editing.\n' +
       '3. Always include a concise, practical **Pro Tip** or **Smart Suggestion**.\n' +
       '4. FOLLOW-UP SUGGESTIONS: At the end of your reply, include 2 short clickable follow-up prompts formatted strictly as [[SUGGEST: short follow-up prompt]].'
     );
@@ -201,10 +204,14 @@
       var data = await res.json();
       var models = Array.isArray(data && data.models) ? data.models : [];
 
+      // Only select Gemini models that expose generateContent. Imagen models use
+      // a different API and must not be sent to the generateContent endpoint.
       var imgModels = models
         .filter(function (m) {
           var name = (m && m.name) || '';
-          return /image|imagen|nano-banana/i.test(name);
+          var methods = m && m.supportedGenerationMethods;
+          return /gemini/i.test(name) && /image/i.test(name) &&
+            Array.isArray(methods) && methods.indexOf('generateContent') !== -1;
         })
         .map(function (m) { return m.name.replace(/^models\//, ''); });
 
@@ -293,15 +300,16 @@
   // Direct Image Generation / Image Editing call using Gemini image models
   async function callGeminiImageEditOrGen(model, parts, systemInstruction, timeoutMs) {
     var cleanKey = (API_KEY || '').trim();
-    if (!cleanKey) return null;
+    if (!cleanKey) throw new Error('Gemini API key is missing. Tap Settings → Update Gemini API Key.');
 
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 25000) : null;
-
+    // Image generation can take noticeably longer than a normal chat response.
+    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 90000) : null;
     var payload = {
       contents: [{ role: 'user', parts: parts }],
       generationConfig: {
-        responseModalities: ['TEXT', 'IMAGE']
+        responseModalities: ['TEXT', 'IMAGE'],
+        candidateCount: 1
       }
     };
     if (systemInstruction) {
@@ -320,11 +328,22 @@
       var response = await fetch(url, fetchOpts);
       var data = await response.json().catch(function () { return {}; });
       if (!response.ok || (data && data.error)) {
-        return null;
+        var apiMessage = data && data.error && data.error.message;
+        throw new Error(apiMessage || ('Image request failed (' + response.status + ') for ' + model + '.'));
       }
-      return extractGeminiParts(data);
+      var extracted = extractGeminiParts(data);
+      if (!extracted.generatedImages.length) {
+        var blockReason = data && data.promptFeedback && data.promptFeedback.blockReason;
+        var finishReason = data && data.candidates && data.candidates[0] && data.candidates[0].finishReason;
+        throw new Error(blockReason ? ('Google blocked this image request: ' + blockReason) :
+          ('The model ' + model + ' returned no image' + (finishReason ? ' (reason: ' + finishReason + ')' : '') + '.'));
+      }
+      return extracted;
     } catch (e) {
-      return null;
+      if (e && e.name === 'AbortError') {
+        throw new Error('Image generation timed out. Try a shorter prompt or try again.');
+      }
+      throw e;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
@@ -415,7 +434,10 @@
       };
     });
 
-    var wantsSearch = WEB_SEARCH_ENABLED && !effectiveImagePart && Boolean(userText && userText.trim());
+    var imageIntentFromText = /\b(photo|photos|image|images|picture|pictures|pic|pics|wallpaper|draw|generate image|edit image|edit photo)\b/i.test(userText || '') ||
+      /\b(create|generate|make|draw|design|render|paint|illustrate|produce)\b.{0,55}\b(photo|picture|image|wallpaper|logo|poster|portrait|illustration|artwork|thumbnail|banner|collage)\b/i.test(userText || '');
+    var imageModeActive = Boolean(ACTIVE_TOOL_MODE && ACTIVE_TOOL_MODE.id === 'create-images');
+    var wantsSearch = WEB_SEARCH_ENABLED && !effectiveImagePart && !imageIntentFromText && !imageModeActive && Boolean(userText && userText.trim());
     var liveSearchData = { contextText: '', sources: [] };
     if (wantsSearch) {
       if (typeof onStatus === 'function') onStatus(BOT_NAME + ' is searching the live web...');
@@ -439,9 +461,7 @@
     var sysInstruction = getSystemInstruction();
 
     // If an image is provided for editing OR user explicitly asked to generate/edit a realistic image, try native IMAGE modality models first
-    var wantsImageGen = Boolean(effectiveImagePart) ||
-      (ACTIVE_TOOL_MODE && ACTIVE_TOOL_MODE.id === 'create-images') ||
-      /\b(photo|photos|image|images|picture|pictures|pic|pics|wallpaper|draw|generate image|edit image|edit photo)\b/i.test(userText || '');
+    var wantsImageGen = Boolean(effectiveImagePart) || imageModeActive || imageIntentFromText;
 
     if (wantsImageGen) {
       if (typeof onStatus === 'function') {
@@ -452,16 +472,24 @@
         if (imgPool.indexOf(m) === -1) imgPool.push(m);
       });
 
+      var imageErrors = [];
       for (var im = 0; im < imgPool.length; im++) {
-        var imgRes = await callGeminiImageEditOrGen(imgPool[im], currentParts, sysInstruction, 25000);
-        if (imgRes && imgRes.generatedImages && imgRes.generatedImages.length > 0) {
-          return {
-            reply: imgRes.text || (effectiveImagePart ? 'Here is your edited image, Boss.' : 'Here is the realistic photo you requested, Boss.'),
-            sources: [],
-            directImages: imgRes.generatedImages
-          };
+        try {
+          if (typeof onStatus === 'function') onStatus(BOT_NAME + ' is generating with ' + imgPool[im] + '...');
+          var imgRes = await callGeminiImageEditOrGen(imgPool[im], currentParts, sysInstruction, 90000);
+          if (imgRes && imgRes.generatedImages && imgRes.generatedImages.length > 0) {
+            return {
+              reply: imgRes.text || (effectiveImagePart ? 'Here is your edited image, Boss.' : 'Here is the image you requested, Boss.'),
+              sources: [],
+              directImages: imgRes.generatedImages
+            };
+          }
+        } catch (imageErr) {
+          imageErrors.push(imgPool[im] + ': ' + ((imageErr && imageErr.message) || 'unknown error'));
         }
       }
+      var imageFailure = imageErrors.length ? imageErrors[imageErrors.length - 1] : 'No compatible image model was available.';
+      throw new Error('JARVIS could not generate an image. ' + imageFailure + ' Check that image generation is available for your Gemini API key and that billing/usage limits are enabled, then try again.');
     }
 
     var contents = historySlice.concat([{ role: 'user', parts: currentParts }]);
