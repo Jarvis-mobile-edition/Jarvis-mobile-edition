@@ -1,24 +1,29 @@
 (function () {
   'use strict';
 
-  // ===== 1. MODEL, SEARCH & LANGUAGE CONFIG =====
+  // ===== 1. MODEL, IMAGE EDITING, SEARCH & LANGUAGE CONFIG =====
   var PRIORITY_MODELS = [
     'gemini-4-hydrogen',
     'gemini-4-neon',
     'gemini-3.8-flash',
     'gemini-3.5-flash-lite'
   ];
+  var IMAGE_GEN_MODELS = [
+    'gemini-2.5-flash-image',
+    'gemini-2.0-flash-exp-image-generation'
+  ];
   var DISCOVERED_MODELS = [];
+  var DISCOVERED_IMAGE_MODELS = [];
 
   var USER_NAME = 'Boss';
   var BOT_NAME = 'JARVIS';
-  var LANGUAGE_KEY = 'jarvis_selected_language_v10';
+  var LANGUAGE_KEY = 'jarvis_selected_language_v11';
   var VOICE_ENABLED_KEY = 'jarvis_voice_output_enabled_v1';
   var SEARCH_ENABLED_KEY = 'jarvis_web_search_enabled_v1';
   var WAKEUP_GREETING_KEY = 'jarvis_wakeup_greeting_v1';
   var PERSONAL_INTEL_KEY = 'jarvis_personal_intel_v1';
   var VOICE_INDEX_KEY = 'jarvis_selected_voice_index_v1';
-  var MODEL_KEY = 'jarvis_selected_model_v10';
+  var MODEL_KEY = 'jarvis_selected_model_v11';
 
   try {
     [
@@ -28,11 +33,13 @@
       'jarvis_selected_language_v7',
       'jarvis_selected_language_v8',
       'jarvis_selected_language_v9',
+      'jarvis_selected_language_v10',
       'jarvis_language',
       'jarvis_selected_model_v1',
       'jarvis_selected_model_v7',
       'jarvis_selected_model_v8',
-      'jarvis_selected_model_v9'
+      'jarvis_selected_model_v9',
+      'jarvis_selected_model_v10'
     ].forEach(function (k) {
       localStorage.removeItem(k);
     });
@@ -75,9 +82,10 @@
   var WAKEUP_GREETING_ENABLED = localStorage.getItem(WAKEUP_GREETING_KEY) !== 'false';
   var PERSONAL_INTEL_ENABLED = localStorage.getItem(PERSONAL_INTEL_KEY) !== 'false';
   var ACTIVE_TOOL_MODE = null;
+  var LAST_PROVIDED_IMAGE = null; // Stores last user/camera image so Boss can say "edit it..." even in a follow-up turn
 
   var TOOL_MODE_INSTRUCTIONS = {
-    'create-images': 'ACTIVE TOOL — CREATE IMAGES: Describe the visual concept vividly and include 1 to 2 [[PHOTO: clean 2-4 word search subject in English]] tags so realistic high-resolution photos render immediately on screen.',
+    'create-images': 'ACTIVE TOOL — CREATE OR EDIT IMAGES: Generate realistic, natural, high-detail photography or edit the provided image accurately according to ' + USER_NAME + "'s instructions. Include [[PHOTO: clean realistic photographic description]] if helpful.",
     'create-videos': 'ACTIVE TOOL — CREATE VIDEOS: Write a complete cinematic video concept including scene-by-scene visual shots, camera angles, narration/dialogue, and pacing cues to bring ' + USER_NAME + "'s idea to life.",
     'create-music': 'ACTIVE TOOL — CREATE MUSIC: Compose original song lyrics, chord progression, tempo (BPM), and instrument arrangement tailored to ' + USER_NAME + "'s request.",
     'canvas': 'ACTIVE TOOL — CANVAS: Produce clean, complete, production-ready code, structured writing, or slide-by-slide presentation outlines inside well-organized Markdown headings and fenced code blocks.',
@@ -99,9 +107,9 @@
       'You are ' + BOT_NAME + ', an advanced personal AI assistant like ChatGPT and Gemini built for ' + USER_NAME + '. Current date and time: ' + nowStr + '.\n' +
       langRule + '\n' + personalRule + '\n' + toolRule + '\n' +
       'RESPONSE GUIDELINES:\n' +
-      '1. Answer ANY question accurately, clearly, and thoroughly using clean Markdown formatting (headings with ###, bullet lists with *, bold text with **, and fenced code blocks ```lang ... ```). When live web search context is provided in the prompt, use those facts to give an up-to-date answer.\n' +
-      '2. Always include a concise, practical **Pro Tip** or **Smart Suggestion**.\n' +
-      '3. REALISTIC PHOTOS (ONLY WHEN REQUESTED): ONLY output [[PHOTO: clean 2-4 word search subject in English]] when ' + USER_NAME + " EXPLICITLY asks to see, show, get, or create a photo, picture, image, or wallpaper, OR when 'Create images' mode is active. NEVER output [[PHOTO: ...]] for normal questions, greetings, explanations, or general search.\n" +
+      '1. Answer ANY question accurately, clearly, and thoroughly using clean Markdown formatting (headings with ###, bullet lists with *, bold text with **, and fenced code blocks ```lang ... ```).\n' +
+      '2. IMAGE EDITING & REALISTIC PHOTOS: When ' + USER_NAME + ' provides an image and tells you what to edit or change, apply the exact requested edit faithfully while keeping the rest of the image consistent. When ' + USER_NAME + ' asks for a realistic photo or picture, output 1 to 2 [[PHOTO: realistic camera photograph description in English]] tags.\n' +
+      '3. Always include a concise, practical **Pro Tip** or **Smart Suggestion**.\n' +
       '4. FOLLOW-UP SUGGESTIONS: At the end of your reply, include 2 short clickable follow-up prompts formatted strictly as [[SUGGEST: short follow-up prompt]].'
     );
   }
@@ -114,11 +122,12 @@
       API_KEY = entered.trim();
       localStorage.setItem('jarvis_key', API_KEY);
       DISCOVERED_MODELS = [];
+      DISCOVERED_IMAGE_MODELS = [];
     }
     return API_KEY;
   }
 
-  // ===== 2. LIVE WEB SEARCH ENGINE (DUCKDUCKGO + WIKIPEDIA + GOOGLE GROUNDING) =====
+  // ===== 2. LIVE WEB SEARCH ENGINE =====
   async function fetchLiveWebSearch(query) {
     var cleanQ = String(query || '').replace(/\[Respond strictly in English\]/gi, '').trim();
     if (!cleanQ) return { contextText: '', sources: [] };
@@ -126,7 +135,6 @@
     var sources = [];
     var snippets = [];
 
-    // 1. DuckDuckGo Instant Answer API (CORS-enabled JSON)
     try {
       var ddgUrl = 'https://api.duckduckgo.com/?q=' + encodeURIComponent(cleanQ) + '&format=json&no_html=1&skip_disambig=1';
       var ddgRes = await fetch(ddgUrl);
@@ -149,7 +157,6 @@
       }
     } catch (e) {}
 
-    // 2. Wikipedia Live Search API
     try {
       var wikiUrl = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(cleanQ) + '&srlimit=3&utf8=&format=json&origin=*';
       var wikiRes = await fetch(wikiUrl);
@@ -167,7 +174,6 @@
       }
     } catch (e) {}
 
-    // Deduplicate sources
     var seen = {};
     var uniqueSources = [];
     sources.forEach(function (s) {
@@ -185,13 +191,23 @@
     };
   }
 
-  async function discoverActiveModels(cleanKey) {
-    if (DISCOVERED_MODELS.length > 0) return DISCOVERED_MODELS;
+  async function discoverModelsList(cleanKey) {
+    if (DISCOVERED_MODELS.length > 0) {
+      return { textModels: DISCOVERED_MODELS, imageModels: DISCOVERED_IMAGE_MODELS };
+    }
     try {
       var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(cleanKey));
-      if (!res.ok) return PRIORITY_MODELS;
+      if (!res.ok) return { textModels: PRIORITY_MODELS, imageModels: IMAGE_GEN_MODELS };
       var data = await res.json();
       var models = Array.isArray(data && data.models) ? data.models : [];
+
+      var imgModels = models
+        .filter(function (m) {
+          var name = (m && m.name) || '';
+          return /image|imagen|nano-banana/i.test(name);
+        })
+        .map(function (m) { return m.name.replace(/^models\//, ''); });
+
       var usable = models
         .filter(function (m) {
           var methods = m && m.supportedGenerationMethods;
@@ -199,7 +215,7 @@
           return Array.isArray(methods) &&
             methods.indexOf('generateContent') !== -1 &&
             /gemini/i.test(name) &&
-            !/embedding|imagen|veo|aqa|tts|live/i.test(name);
+            !/embedding|imagen|aqa|tts|live/i.test(name);
         })
         .map(function (m) { return m.name.replace(/^models\//, ''); });
 
@@ -211,36 +227,49 @@
           if (/gemini-3\.8-flash$/i.test(id)) return 105;
           if (/gemini-3\.6-flash$/i.test(id)) return 100;
           if (/gemini-3\.5-flash-lite/i.test(id)) return 95;
-          if (/gemini-3/i.test(id) && /flash/i.test(id)) return 90;
           if (/flash/i.test(id)) return 80;
-          if (/pro/i.test(id)) return 70;
           return 10;
         }
         return rank(b) - rank(a);
       });
 
-      if (usable.length > 0) {
-        DISCOVERED_MODELS = usable.slice(0, 6);
-        return DISCOVERED_MODELS;
-      }
+      if (usable.length > 0) DISCOVERED_MODELS = usable.slice(0, 6);
+      if (imgModels.length > 0) DISCOVERED_IMAGE_MODELS = imgModels.slice(0, 4);
+
+      return {
+        textModels: DISCOVERED_MODELS.length ? DISCOVERED_MODELS : PRIORITY_MODELS,
+        imageModels: DISCOVERED_IMAGE_MODELS.length ? DISCOVERED_IMAGE_MODELS : IMAGE_GEN_MODELS
+      };
     } catch (e) {}
-    return PRIORITY_MODELS;
+    return { textModels: PRIORITY_MODELS, imageModels: IMAGE_GEN_MODELS };
   }
 
-  function extractGeminiText(data) {
+  function extractGeminiParts(data) {
     var candidates = data && data.candidates;
     var parts = candidates && candidates[0] && candidates[0].content && candidates[0].content.parts;
+    var textChunks = [];
+    var generatedImages = [];
+
     if (Array.isArray(parts)) {
-      var text = parts
-        .map(function (p) { return (p && typeof p.text === 'string') ? p.text : ''; })
-        .join('\n')
-        .trim();
-      if (text) return text;
+      parts.forEach(function (p) {
+        if (p && typeof p.text === 'string' && p.text.trim()) {
+          textChunks.push(p.text.trim());
+        }
+        if (p && p.inlineData && p.inlineData.data) {
+          var mime = p.inlineData.mimeType || 'image/png';
+          generatedImages.push({
+            url: 'data:' + mime + ';base64,' + p.inlineData.data,
+            caption: 'Edited / Realistic Result'
+          });
+        }
+      });
     }
-    if (data && typeof data.output_text === 'string' && data.output_text.trim()) {
-      return data.output_text.trim();
+
+    var text = textChunks.join('\n').trim();
+    if (!text && data && typeof data.output_text === 'string' && data.output_text.trim()) {
+      text = data.output_text.trim();
     }
-    return '';
+    return { text: text, generatedImages: generatedImages };
   }
 
   function extractGroundingSources(data) {
@@ -259,6 +288,46 @@
       }
     });
     return sources.slice(0, 5);
+  }
+
+  // Direct Image Generation / Image Editing call using Gemini image models
+  async function callGeminiImageEditOrGen(model, parts, systemInstruction, timeoutMs) {
+    var cleanKey = (API_KEY || '').trim();
+    if (!cleanKey) return null;
+
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timeoutId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 25000) : null;
+
+    var payload = {
+      contents: [{ role: 'user', parts: parts }],
+      generationConfig: {
+        responseModalities: ['TEXT', 'IMAGE']
+      }
+    };
+    if (systemInstruction) {
+      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+    }
+
+    try {
+      var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(cleanKey);
+      var fetchOpts = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      };
+      if (controller) fetchOpts.signal = controller.signal;
+
+      var response = await fetch(url, fetchOpts);
+      var data = await response.json().catch(function () { return {}; });
+      if (!response.ok || (data && data.error)) {
+        return null;
+      }
+      return extractGeminiParts(data);
+    } catch (e) {
+      return null;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   }
 
   async function callGeminiModel(model, contents, systemInstruction, useGoogleSearch, timeoutMs) {
@@ -297,11 +366,15 @@
         throw err;
       }
 
-      var reply = extractGeminiText(data);
-      if (!reply) {
+      var extracted = extractGeminiParts(data);
+      if (!extracted.text && !extracted.generatedImages.length) {
         throw new Error('Gemini returned an empty response.');
       }
-      return { reply: reply, sources: extractGroundingSources(data) };
+      return {
+        reply: extracted.text || 'Here is your requested visual result, Boss.',
+        sources: extractGroundingSources(data),
+        directImages: extracted.generatedImages
+      };
     } catch (err) {
       if (err && err.name === 'AbortError') {
         throw new Error('Request timed out. Please try again.');
@@ -321,6 +394,13 @@
       }
     }
 
+    // If user asks to edit an image without attaching a new one this turn, reuse LAST_PROVIDED_IMAGE if available
+    var effectiveImagePart = attachmentPart;
+    var isEditRequest = /\b(edit|change|remove|replace|add|make it|color|background|crop|enhance|fix|modify|retouch|turn into)\b/i.test(userText || '');
+    if (!effectiveImagePart && isEditRequest && LAST_PROVIDED_IMAGE && LAST_PROVIDED_IMAGE.inlineData) {
+      effectiveImagePart = LAST_PROVIDED_IMAGE.inlineData;
+    }
+
     var filteredHistory = MEMORY.slice(-16).filter(function (m) {
       if (SELECTED_LANG === 'en-IN' && /[\u0900-\u0D7F]/.test(m.text)) {
         return false;
@@ -335,7 +415,7 @@
       };
     });
 
-    var wantsSearch = WEB_SEARCH_ENABLED && !attachmentPart && Boolean(userText && userText.trim());
+    var wantsSearch = WEB_SEARCH_ENABLED && !effectiveImagePart && Boolean(userText && userText.trim());
     var liveSearchData = { contextText: '', sources: [] };
     if (wantsSearch) {
       if (typeof onStatus === 'function') onStatus(BOT_NAME + ' is searching the live web...');
@@ -345,24 +425,51 @@
     var currentParts = [];
     if (userText && userText.trim()) {
       var prefix = SELECTED_LANG === 'en-IN' ? '[Respond strictly in English] ' : '';
-      currentParts.push({ text: prefix + userText.trim() + liveSearchData.contextText });
+      var editPrefix = effectiveImagePart ? '[EDIT THE PROVIDED IMAGE ACCORDING TO THIS INSTRUCTION]: ' : '';
+      currentParts.push({ text: prefix + editPrefix + userText.trim() + liveSearchData.contextText });
     }
-    if (attachmentPart) {
-      currentParts.push(attachmentPart);
+    if (effectiveImagePart) {
+      currentParts.push(effectiveImagePart);
     }
     if (!currentParts.length) {
       currentParts.push({ text: 'Analyze this attachment and explain clearly in English.' });
     }
 
-    var contents = historySlice.concat([{ role: 'user', parts: currentParts }]);
+    var modelSets = await discoverModelsList(cleanKey);
     var sysInstruction = getSystemInstruction();
 
-    var discovered = await discoverActiveModels(cleanKey);
+    // If an image is provided for editing OR user explicitly asked to generate/edit a realistic image, try native IMAGE modality models first
+    var wantsImageGen = Boolean(effectiveImagePart) ||
+      (ACTIVE_TOOL_MODE && ACTIVE_TOOL_MODE.id === 'create-images') ||
+      /\b(photo|photos|image|images|picture|pictures|pic|pics|wallpaper|draw|generate image|edit image|edit photo)\b/i.test(userText || '');
+
+    if (wantsImageGen) {
+      if (typeof onStatus === 'function') {
+        onStatus(effectiveImagePart ? (BOT_NAME + ' is editing your image...') : (BOT_NAME + ' is creating realistic photography...'));
+      }
+      var imgPool = [];
+      modelSets.imageModels.concat(IMAGE_GEN_MODELS).forEach(function (m) {
+        if (imgPool.indexOf(m) === -1) imgPool.push(m);
+      });
+
+      for (var im = 0; im < imgPool.length; im++) {
+        var imgRes = await callGeminiImageEditOrGen(imgPool[im], currentParts, sysInstruction, 25000);
+        if (imgRes && imgRes.generatedImages && imgRes.generatedImages.length > 0) {
+          return {
+            reply: imgRes.text || (effectiveImagePart ? 'Here is your edited image, Boss.' : 'Here is the realistic photo you requested, Boss.'),
+            sources: [],
+            directImages: imgRes.generatedImages
+          };
+        }
+      }
+    }
+
+    var contents = historySlice.concat([{ role: 'user', parts: currentParts }]);
     var candidatePool = [];
     if (SELECTED_MODEL && SELECTED_MODEL !== 'auto') {
       candidatePool.push(SELECTED_MODEL);
     }
-    discovered.concat(PRIORITY_MODELS).forEach(function (m) {
+    modelSets.textModels.concat(PRIORITY_MODELS).forEach(function (m) {
       if (candidatePool.indexOf(m) === -1) candidatePool.push(m);
     });
 
@@ -375,19 +482,20 @@
           var gRes = await callGeminiModel(model, contents, sysInstruction, true, 22000);
           return {
             reply: gRes.reply,
-            sources: gRes.sources.length ? gRes.sources : liveSearchData.sources
+            sources: gRes.sources.length ? gRes.sources : liveSearchData.sources,
+            directImages: gRes.directImages || []
           };
         } catch (searchErr) {
           lastError = searchErr;
           if (searchErr && (searchErr.status === 400 || searchErr.status === 401 || searchErr.status === 403)) {
             if (/api key/i.test(searchErr.message)) throw searchErr;
           }
-          // Retry same model without google_search tool using the already-fetched liveSearchData
           try {
             var stdRes = await callGeminiModel(model, contents, sysInstruction, false, 22000);
             return {
               reply: stdRes.reply,
-              sources: liveSearchData.sources
+              sources: liveSearchData.sources,
+              directImages: stdRes.directImages || []
             };
           } catch (innerErr) {
             lastError = innerErr;
@@ -1041,7 +1149,7 @@
     return results;
   }
 
-  function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePrompt, usedModeLabel, sources) {
+  function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePrompt, usedModeLabel, sources, directImages) {
     if (!bubbleNode) return;
     bubbleNode.replaceChildren();
 
@@ -1051,8 +1159,8 @@
 
     var explicitPhotoIntent =
       usedModeLabel === 'Create images' ||
-      /\b(photo|photos|image|images|picture|pictures|pic|pics|wallpaper|wallpapers|draw|generate image|show me a|show a)\b/i.test(sourcePrompt || '');
-    var photoMatches = explicitPhotoIntent ? matchAllCompat(strippedPrefix, photoRegex) : [];
+      /\b(photo|photos|image|images|picture|pictures|pic|pics|wallpaper|wallpapers|draw|generate image|edit image|edit photo|show me a|show a)\b/i.test(sourcePrompt || '');
+    var photoMatches = (explicitPhotoIntent && !(directImages && directImages.length)) ? matchAllCompat(strippedPrefix, photoRegex) : [];
     var suggestMatches = matchAllCompat(strippedPrefix, suggestRegex);
 
     var cleanText = strippedPrefix
@@ -1064,6 +1172,7 @@
     headerRow.className = 'ai-header-row';
     headerRow.innerHTML = '<span class="ai-sparkle">✦</span><span>' + BOT_NAME + '</span>' +
       (usedModeLabel ? '<span class="ai-mode-tag">' + escapeHtml(usedModeLabel) + '</span>' : '') +
+      (directImages && directImages.length ? '<span class="ai-mode-tag">📸 Edited / Realistic Image</span>' : '') +
       (sources && sources.length ? '<span class="ai-mode-tag">🌐 Web Verified</span>' : '');
     bubbleNode.appendChild(headerRow);
 
@@ -1087,6 +1196,47 @@
       bubbleNode.appendChild(srcBox);
     }
 
+    // Direct Gemini-generated / edited images (base64 inlineData)
+    if (Array.isArray(directImages) && directImages.length > 0) {
+      var dGrid = document.createElement('div');
+      dGrid.className = 'chat-image-grid';
+
+      directImages.forEach(function (dImg) {
+        var card = document.createElement('div');
+        card.className = 'chat-photo-card';
+
+        var header = document.createElement('div');
+        header.className = 'chat-photo-header';
+        header.innerHTML = '<span>📸 EDITED / REALISTIC PHOTO</span><span>HD</span>';
+
+        var img = document.createElement('img');
+        img.src = dImg.url;
+        img.alt = dImg.caption || 'Edited image';
+        img.addEventListener('click', function () { openLightbox(dImg.url, dImg.caption || 'Edited Image'); });
+
+        var footer = document.createElement('div');
+        footer.className = 'chat-photo-actions';
+
+        var cap = document.createElement('span');
+        cap.className = 'chat-photo-caption';
+        cap.style.padding = '0';
+        cap.textContent = dImg.caption || 'Edited / Realistic Image';
+
+        var viewBtn = document.createElement('button');
+        viewBtn.type = 'button';
+        viewBtn.className = 'chat-photo-download';
+        viewBtn.textContent = 'View Full';
+        viewBtn.addEventListener('click', function () { openLightbox(dImg.url, dImg.caption || 'Edited Image'); });
+
+        footer.append(cap, viewBtn);
+        card.append(header, img, footer);
+        dGrid.appendChild(card);
+      });
+
+      bubbleNode.appendChild(dGrid);
+    }
+
+    // On-Demand Realistic Photos from real photography search
     if (photoMatches.length > 0) {
       var grid = document.createElement('div');
       grid.className = 'chat-image-grid';
@@ -1185,7 +1335,7 @@
     scrollConversationToBottom();
   }
 
-  function add(text, role, attachmentMeta, sourcePrompt, usedModeLabel, sources) {
+  function add(text, role, attachmentMeta, sourcePrompt, usedModeLabel, sources, directImages) {
     if (!chat) return null;
     document.body.classList.add('has-conversation');
     var div = document.createElement('div');
@@ -1211,7 +1361,7 @@
       textSpan.innerText = cleanUserText;
       div.appendChild(textSpan);
     } else {
-      renderPhotosAndSuggestionsInBubble(div, text, sourcePrompt || '', usedModeLabel || '', sources || []);
+      renderPhotosAndSuggestionsInBubble(div, text, sourcePrompt || '', usedModeLabel || '', sources || [], directImages || []);
     }
 
     chat.appendChild(div);
@@ -1284,9 +1434,9 @@
   }
   if (scrollBottomBtn) scrollBottomBtn.addEventListener('click', scrollConversationToBottom);
 
-  function setReply(node, text, sourcePrompt, usedModeLabel, sources) {
+  function setReply(node, text, sourcePrompt, usedModeLabel, sources, directImages) {
     if (!node) return;
-    renderPhotosAndSuggestionsInBubble(node, text, sourcePrompt || '', usedModeLabel || '', sources || []);
+    renderPhotosAndSuggestionsInBubble(node, text, sourcePrompt || '', usedModeLabel || '', sources || [], directImages || []);
     scrollConversationToBottom();
   }
 
@@ -1367,6 +1517,7 @@
 
   function clearCurrentConversation() {
     MEMORY = [];
+    LAST_PROVIDED_IMAGE = null;
     var current = currentConversation();
     if (current) {
       current.messages = [];
@@ -1414,6 +1565,9 @@
 
   function setAttachment(att) {
     PENDING_ATTACHMENT = att;
+    if (att && att.inlineData) {
+      LAST_PROVIDED_IMAGE = att;
+    }
     if (!att) {
       if (attachmentBar) attachmentBar.hidden = true;
       if (attachmentThumb) attachmentThumb.hidden = true;
@@ -1528,10 +1682,10 @@
 
   // ===== 8. INSTANT WAKE-UP WHEN OPENED =====
   var DAILY_TIPS = [
-    'Pro Tip: Live Web Search is active—ask about today’s news, weather, prices, or any real-time topic.',
-    'Pro Tip: Tap the + button to access Photos, Camera, Avatar, Files, Create Images, Canvas, Deep Research, and Guided Learning.',
+    'Pro Tip: Attach or snap a photo and tell me what to edit—I will apply your changes and show the edited photo on screen.',
+    'Pro Tip: Ask for realistic photos anytime or tap + → Create images.',
     'Pro Tip: Toggle Voice Output ON or OFF anytime right from the top header bar or inside Settings.',
-    'Pro Tip: Ask me to "Show realistic photos of..." any subject to view real high-resolution photography on screen.'
+    'Pro Tip: Live Web Search is active—ask about today’s news, weather, prices, or any real-time topic.'
   ];
 
   function wakeUpJarvis(isTabReturn) {
@@ -1601,7 +1755,7 @@
 
     var usedModeLabel = activeMode ? activeMode.label.split('·')[0].trim() : '';
     var aiBubble = add('...', 'ai', null, displayMsg, usedModeLabel);
-    setThinking(true, activeMode ? (BOT_NAME + ' · ' + usedModeLabel + '...') : (BOT_NAME + ' is thinking & searching...'));
+    setThinking(true, activeMode ? (BOT_NAME + ' · ' + usedModeLabel + '...') : (BOT_NAME + ' is processing...'));
 
     try {
       var res = await requestGeminiReply(
@@ -1609,7 +1763,7 @@
         (attachment && attachment.inlineData) || null,
         function (statusMsg) { setThinking(true, statusMsg); }
       );
-      setReply(aiBubble, res.reply, displayMsg, usedModeLabel, res.sources);
+      setReply(aiBubble, res.reply, displayMsg, usedModeLabel, res.sources, res.directImages);
       MEMORY.push({ role: 'model', text: res.reply });
       saveMemory();
       speak(res.reply);
