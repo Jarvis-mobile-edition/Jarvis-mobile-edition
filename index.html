@@ -393,6 +393,21 @@
       </div>
     </div>
 
+    
+    <!-- Fullscreen Photo Lightbox -->
+    <div class="camera-modal" id="photo-lightbox" hidden>
+      <div class="camera-card" style="width:min(760px, 95vw);">
+        <div class="camera-header">
+          <h3 id="lightbox-title">Visual Display</h3>
+          <button class="icon-button" id="lightbox-close" type="button" aria-label="Close photo">×</button>
+        </div>
+        <img id="lightbox-img" alt="Expanded visual" style="width:100%;max-height:70dvh;object-fit:contain;border-radius:12px;background:#000;">
+        <div class="camera-actions">
+          <a class="btn-primary" id="lightbox-download" download="jarvis-photo.jpg" style="text-decoration:none;">Download Photo</a>
+        </div>
+      </div>
+    </div>
+
     <div class="settings-scrim" id="settings-scrim" hidden></div>
     <aside class="settings-panel" id="settings-panel" aria-labelledby="settings-title" aria-modal="true" role="dialog" hidden>
       <div class="settings-header"><div><p class="eyebrow">PREFERENCES</p><h2 id="settings-title">Settings</h2></div><button class="icon-button" id="settings-close" type="button" aria-label="Close settings">×</button></div>
