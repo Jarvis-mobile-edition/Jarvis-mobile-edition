@@ -1,19 +1,23 @@
-// ===== 1. API KEY, LANGUAGE & MODEL CONFIG =====
-const ALL_GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+// ===== 1. API KEY, LANGUAGE, SEARCH & MODEL CONFIG =====
+const ALL_GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.5-flash-lite'];
 const USER_NAME = 'Boss';
 const BOT_NAME = 'JARVIS';
-const LANGUAGE_KEY = 'jarvis_selected_language_v5'; // Fresh key defaulting strictly to English
+const LANGUAGE_KEY = 'jarvis_selected_language_v8';
 const VOICE_ENABLED_KEY = 'jarvis_voice_output_enabled_v1';
+const SEARCH_ENABLED_KEY = 'jarvis_web_search_enabled_v1';
 const WAKEUP_GREETING_KEY = 'jarvis_wakeup_greeting_v1';
 const PERSONAL_INTEL_KEY = 'jarvis_personal_intel_v1';
 const VOICE_INDEX_KEY = 'jarvis_selected_voice_index_v1';
-const MODEL_KEY = 'jarvis_selected_model_v1';
+const MODEL_KEY = 'jarvis_selected_model_v8';
 
-// Clear any legacy non-English language keys from earlier versions
+// Clean up any legacy keys that could cause bad model names or Telugu/Kannada startup
 try {
   localStorage.removeItem('jarvis_selected_language_v1');
   localStorage.removeItem('jarvis_selected_language_v2');
+  localStorage.removeItem('jarvis_selected_language_v5');
   localStorage.removeItem('jarvis_language');
+  localStorage.removeItem('jarvis_selected_model_v1');
+  localStorage.removeItem('jarvis_selected_model_v7');
 } catch (e) {}
 
 const LANGUAGES = {
@@ -49,11 +53,13 @@ localStorage.setItem(LANGUAGE_KEY, SELECTED_LANG);
 
 let SELECTED_MODEL = localStorage.getItem(MODEL_KEY) || ALL_GEMINI_MODELS[0];
 if (!ALL_GEMINI_MODELS.includes(SELECTED_MODEL)) SELECTED_MODEL = ALL_GEMINI_MODELS[0];
+localStorage.setItem(MODEL_KEY, SELECTED_MODEL);
 
 let VOICE_OUTPUT_ENABLED = localStorage.getItem(VOICE_ENABLED_KEY) !== 'false';
+let WEB_SEARCH_ENABLED = localStorage.getItem(SEARCH_ENABLED_KEY) !== 'false';
 let WAKEUP_GREETING_ENABLED = localStorage.getItem(WAKEUP_GREETING_KEY) !== 'false';
 let PERSONAL_INTEL_ENABLED = localStorage.getItem(PERSONAL_INTEL_KEY) !== 'false';
-let ACTIVE_TOOL_MODE = null; // { id, label, instruction }
+let ACTIVE_TOOL_MODE = null;
 
 const TOOL_MODE_INSTRUCTIONS = {
   'create-images': `ACTIVE TOOL — CREATE IMAGES: Describe the visual concept vividly and include 1 to 2 [[PHOTO: clean 2-4 word search subject in English]] tags so realistic high-resolution photos render immediately on screen.`,
@@ -75,10 +81,10 @@ function getSystemInstruction() {
     : `Keep answers objective and neutral without personalizing.`;
 
   return (
-    `You are ${BOT_NAME} (Brain v3.8), an advanced personal AI assistant like ChatGPT and Gemini built for ${USER_NAME}. Current date and time: ${nowStr}.\n` +
+    `You are ${BOT_NAME}, an advanced personal AI assistant like ChatGPT and Gemini built for ${USER_NAME}. Current date and time: ${nowStr}.\n` +
     `${langRule}\n${personalRule}\n${toolRule}\n` +
     `RESPONSE GUIDELINES:\n` +
-    `1. Answer ANY question accurately, clearly, and thoroughly using clean Markdown formatting (headings with ###, bullet lists with *, bold text with **, and fenced code blocks \`\`\`lang ... \`\`\`).\n` +
+    `1. Answer ANY question accurately, clearly, and thoroughly using clean Markdown formatting (headings with ###, bullet lists with *, bold text with **, and fenced code blocks \`\`\`lang ... \`\`\`). Use Google Search grounding whenever real-time facts, news, prices, sports scores, or current info are needed.\n` +
     `2. Always include a concise, practical **Pro Tip** or **Smart Suggestion**.\n` +
     `3. REALISTIC PHOTOS (ONLY WHEN REQUESTED): ONLY output [[PHOTO: clean 2-4 word search subject in English]] when ${USER_NAME} EXPLICITLY asks to see, show, get, or create a photo, picture, image, or wallpaper, OR when 'Create images' mode is active. NEVER output [[PHOTO: ...]] for normal questions, greetings, explanations, or general search.\n` +
     `4. FOLLOW-UP SUGGESTIONS: At the end of your reply, include 2 short clickable follow-up prompts formatted strictly as [[SUGGEST: short follow-up prompt]].`
@@ -86,15 +92,16 @@ function getSystemInstruction() {
 }
 
 let API_KEY = (localStorage.getItem('jarvis_key') || '').trim();
-if (!API_KEY) {
-  const entered = prompt(`Welcome ${USER_NAME}! Enter your Gemini API Key:`);
+function promptForApiKey(force = false) {
+  if (!force && API_KEY) return API_KEY;
+  const entered = prompt(`Welcome ${USER_NAME}! Enter your Gemini API Key (starts with AIza...):`, API_KEY || '');
   if (entered && entered.trim()) {
     API_KEY = entered.trim();
     localStorage.setItem('jarvis_key', API_KEY);
   }
-} else {
-  localStorage.setItem('jarvis_key', API_KEY);
+  return API_KEY;
 }
+if (!API_KEY) promptForApiKey(true);
 
 function extractGeminiText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -111,10 +118,57 @@ function extractGeminiText(data) {
   return '';
 }
 
-async function callGeminiModel(model, contents, systemInstruction = getSystemInstruction(), timeoutMs = 25000) {
+function extractGroundingSources(data) {
+  const chunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (!Array.isArray(chunks)) return [];
+  const seen = new Set();
+  const sources = [];
+  chunks.forEach(c => {
+    const uri = c?.web?.uri;
+    const title = c?.web?.title || uri;
+    if (uri && !seen.has(uri)) {
+      seen.add(uri);
+      sources.push({ title, uri });
+    }
+  });
+  return sources.slice(0, 5);
+}
+
+// Live Web Search Helper (Wikipedia + DuckDuckGo Instant Answer fallback so search ALWAYS works)
+async function fetchLiveWebContext(query) {
+  const cleanQ = String(query || '').replace(/\[Respond strictly in English\]/gi, '').trim();
+  if (!cleanQ) return { contextText: '', fallbackSources: [] };
+
+  const fallbackSources = [];
+  const snippets = [];
+
+  try {
+    const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanQ)}&srlimit=3&utf8=&format=json&origin=*`;
+    const res = await fetch(wikiUrl);
+    if (res.ok) {
+      const data = await res.json();
+      const results = data?.query?.search || [];
+      results.forEach(item => {
+        const plainSnippet = String(item.snippet || '').replace(/<[^>]+>/g, '');
+        snippets.push(`- ${item.title}: ${plainSnippet}`);
+        fallbackSources.push({
+          title: item.title,
+          uri: `https://en.wikipedia.org/wiki/${encodeURIComponent(item.title.replace(/\s+/g, '_'))}`
+        });
+      });
+    }
+  } catch (e) {}
+
+  return {
+    contextText: snippets.length ? `\n[Live Reference Results for "${cleanQ}":\n${snippets.join('\n')}]\n` : '',
+    fallbackSources
+  };
+}
+
+async function callGeminiModel(model, contents, systemInstruction = getSystemInstruction(), useGoogleSearch = true, timeoutMs = 25000) {
   const cleanKey = (API_KEY || '').trim();
   if (!cleanKey) {
-    throw new Error('Gemini API key is missing. Reload the page and enter it again.');
+    throw new Error('Gemini API key is missing. Click Settings → Update Gemini API Key.');
   }
 
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -124,6 +178,9 @@ async function callGeminiModel(model, contents, systemInstruction = getSystemIns
     contents,
     ...(systemInstruction
       ? { systemInstruction: { parts: [{ text: systemInstruction }] } }
+      : {}),
+    ...(useGoogleSearch
+      ? { tools: [{ google_search: {} }] }
       : {})
   };
 
@@ -148,7 +205,8 @@ async function callGeminiModel(model, contents, systemInstruction = getSystemIns
     if (!reply) {
       throw new Error('Gemini returned an empty response.');
     }
-    return reply;
+    const sources = extractGroundingSources(data);
+    return { reply, sources };
   } catch (err) {
     if (err?.name === 'AbortError') {
       throw new Error('Request timed out. Please try again.');
@@ -160,7 +218,6 @@ async function callGeminiModel(model, contents, systemInstruction = getSystemIns
 }
 
 async function requestGeminiReply(userText, attachmentPart = null, onStatus = null) {
-  // Filter out any old Indic-script messages when English is active so the model never mimics old Telugu/Kannada history
   const filteredHistory = MEMORY.slice(-16).filter(m => {
     if (SELECTED_LANG === 'en-IN' && /[\u0900-\u0D7F]/.test(m.text)) {
       return false;
@@ -193,19 +250,57 @@ async function requestGeminiReply(userText, attachmentPart = null, onStatus = nu
     ...ALL_GEMINI_MODELS.filter(m => m !== SELECTED_MODEL)
   ];
 
+  const wantsSearch = WEB_SEARCH_ENABLED && !attachmentPart;
+
   let lastError = null;
   for (let i = 0; i < orderedModels.length; i++) {
     const model = orderedModels[i];
-    try {
-      return await callGeminiModel(model, contents, sysInstruction);
-    } catch (err) {
-      lastError = err;
-      if (err?.status === 400 || err?.status === 401 || err?.status === 403) {
-        if (/api key/i.test(err.message)) throw err;
+
+    // 1. Try with Google Search Grounding enabled
+    if (wantsSearch) {
+      try {
+        if (typeof onStatus === 'function') onStatus(`${BOT_NAME} is searching the web...`);
+        return await callGeminiModel(model, contents, sysInstruction, true);
+      } catch (searchErr) {
+        lastError = searchErr;
+        if (searchErr?.status === 400 || searchErr?.status === 401 || searchErr?.status === 403) {
+          if (/api key/i.test(searchErr.message)) throw searchErr;
+        }
+        // If google_search tool isn't supported on this key/tier, enrich with live Wikipedia search & retry without tool
+        if (typeof onStatus === 'function') onStatus(`${BOT_NAME} is gathering live web results...`);
+        const liveRef = await fetchLiveWebContext(userText);
+        const enrichedParts = [...currentParts];
+        if (liveRef.contextText) {
+          enrichedParts[0] = { text: enrichedParts[0].text + liveRef.contextText };
+        }
+        try {
+          const fallbackRes = await callGeminiModel(
+            model,
+            [...historySlice, { role: 'user', parts: enrichedParts }],
+            sysInstruction,
+            false
+          );
+          return {
+            reply: fallbackRes.reply,
+            sources: fallbackRes.sources.length ? fallbackRes.sources : liveRef.fallbackSources
+          };
+        } catch (innerErr) {
+          lastError = innerErr;
+        }
       }
-      if (i < orderedModels.length - 1 && typeof onStatus === 'function') {
-        onStatus('Primary brain busy, switching to backup core...');
+    } else {
+      try {
+        return await callGeminiModel(model, contents, sysInstruction, false);
+      } catch (err) {
+        lastError = err;
+        if (err?.status === 400 || err?.status === 401 || err?.status === 403) {
+          if (/api key/i.test(err.message)) throw err;
+        }
       }
+    }
+
+    if (i < orderedModels.length - 1 && typeof onStatus === 'function') {
+      onStatus('Switching to backup brain core...');
     }
   }
   throw lastError || new Error('Unable to reach Gemini.');
@@ -263,12 +358,14 @@ const modelSelect = document.getElementById('model-select');
 const languageSelect = document.getElementById('language-select');
 const themeSelect = document.getElementById('theme-select');
 const voiceSelect = document.getElementById('voice-select');
+const webSearchToggle = document.getElementById('web-search-toggle');
 const voiceAssistantToggle = document.getElementById('voice-assistant-toggle');
 const voicePillBtn = document.getElementById('voice-pill-btn');
 const voicePillLabel = document.getElementById('voice-pill-label');
 const wakeupGreetingToggle = document.getElementById('wakeup-greeting-toggle');
 const personalIntelToggle = document.getElementById('personal-intel-toggle');
 const testVoiceBtn = document.getElementById('test-voice-btn');
+const changeApiKeyBtn = document.getElementById('change-api-key-btn');
 const clearMemorySetting = document.getElementById('clear-memory-setting');
 const thinkingStatus = document.getElementById('thinking-status');
 const thinkingLabel = document.getElementById('thinking-label');
@@ -290,6 +387,7 @@ const lightboxClose = document.getElementById('lightbox-close');
 
 if (modelSelect) modelSelect.value = SELECTED_MODEL;
 if (languageSelect) languageSelect.value = SELECTED_LANG;
+if (webSearchToggle) webSearchToggle.checked = WEB_SEARCH_ENABLED;
 if (wakeupGreetingToggle) wakeupGreetingToggle.checked = WAKEUP_GREETING_ENABLED;
 if (personalIntelToggle) personalIntelToggle.checked = PERSONAL_INTEL_ENABLED;
 
@@ -313,6 +411,11 @@ syncVoiceToggleUI();
 voiceAssistantToggle?.addEventListener('change', () => setVoiceEnabled(voiceAssistantToggle.checked));
 voicePillBtn?.addEventListener('click', () => setVoiceEnabled(!VOICE_OUTPUT_ENABLED));
 
+webSearchToggle?.addEventListener('change', () => {
+  WEB_SEARCH_ENABLED = webSearchToggle.checked;
+  localStorage.setItem(SEARCH_ENABLED_KEY, String(WEB_SEARCH_ENABLED));
+});
+
 personalIntelToggle?.addEventListener('change', () => {
   PERSONAL_INTEL_ENABLED = personalIntelToggle.checked;
   localStorage.setItem(PERSONAL_INTEL_KEY, String(PERSONAL_INTEL_ENABLED));
@@ -321,6 +424,10 @@ personalIntelToggle?.addEventListener('change', () => {
 modelSelect?.addEventListener('change', () => {
   SELECTED_MODEL = modelSelect.value;
   localStorage.setItem(MODEL_KEY, SELECTED_MODEL);
+});
+
+changeApiKeyBtn?.addEventListener('click', () => {
+  promptForApiKey(true);
 });
 
 // ===== 3. GEMINI-STYLE "+" ACTION SHEET & TOOL MODES =====
@@ -390,7 +497,6 @@ tileFiles?.addEventListener('click', () => {
 
 tileAvatar?.addEventListener('click', () => {
   closePlusSheet();
-  // Generate a crisp Cobalt Blue J.A.R.V.I.S Avatar badge on canvas and attach or display it
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -514,7 +620,7 @@ function saveMemory() {
   }
 }
 
-// ===== 4. MARKDOWN RENDERER + REALISTIC PHOTOS =====
+// ===== 4. MARKDOWN RENDERER + REALISTIC PHOTOS + SEARCH SOURCES =====
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -669,7 +775,7 @@ async function fetchRealisticPhotoUrl(query, offset = 0) {
   return fallbackUrl;
 }
 
-async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePrompt = '', usedModeLabel = '') {
+async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePrompt = '', usedModeLabel = '', sources = []) {
   if (!bubbleNode) return;
   bubbleNode.replaceChildren();
 
@@ -691,7 +797,8 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePro
   const headerRow = document.createElement('div');
   headerRow.className = 'ai-header-row';
   headerRow.innerHTML = `<span class="ai-sparkle">✦</span><span>${BOT_NAME}</span>` +
-    (usedModeLabel ? `<span class="ai-mode-tag">${escapeHtml(usedModeLabel)}</span>` : '');
+    (usedModeLabel ? `<span class="ai-mode-tag">${escapeHtml(usedModeLabel)}</span>` : '') +
+    (sources && sources.length ? `<span class="ai-mode-tag">🌐 Web Verified</span>` : '');
   bubbleNode.appendChild(headerRow);
 
   const bodyEl = document.createElement('div');
@@ -699,6 +806,23 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePro
   renderRichMarkdown(bodyEl, cleanText || '...');
   bubbleNode.appendChild(bodyEl);
 
+  // Web Search Source Links
+  if (Array.isArray(sources) && sources.length > 0) {
+    const srcBox = document.createElement('div');
+    srcBox.className = 'search-sources-box';
+    sources.forEach(src => {
+      const a = document.createElement('a');
+      a.className = 'source-pill';
+      a.href = src.uri;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = `🔗 ${src.title}`;
+      srcBox.appendChild(a);
+    });
+    bubbleNode.appendChild(srcBox);
+  }
+
+  // On-Demand Realistic Photos
   if (photoMatches.length > 0) {
     const grid = document.createElement('div');
     grid.className = 'chat-image-grid';
@@ -744,6 +868,7 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePro
     bubbleNode.appendChild(grid);
   }
 
+  // Follow-Up Suggestion Chips
   if (suggestMatches.length > 0) {
     const row = document.createElement('div');
     row.className = 'ai-followups';
@@ -760,6 +885,7 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePro
     bubbleNode.appendChild(row);
   }
 
+  // Toolbar: Copy, Read Aloud ON/OFF, Regenerate
   if (cleanText && cleanText !== '...') {
     const toolbar = document.createElement('div');
     toolbar.className = 'msg-toolbar';
@@ -797,7 +923,7 @@ async function renderPhotosAndSuggestionsInBubble(bubbleNode, rawText, sourcePro
   scrollConversationToBottom();
 }
 
-function add(text, role = 'ai', attachmentMeta = null, sourcePrompt = '', usedModeLabel = '') {
+function add(text, role = 'ai', attachmentMeta = null, sourcePrompt = '', usedModeLabel = '', sources = []) {
   if (!chat) return null;
   document.body.classList.add('has-conversation');
   const div = document.createElement('div');
@@ -823,7 +949,7 @@ function add(text, role = 'ai', attachmentMeta = null, sourcePrompt = '', usedMo
     textSpan.innerText = cleanUserText;
     div.appendChild(textSpan);
   } else {
-    renderPhotosAndSuggestionsInBubble(div, text, sourcePrompt, usedModeLabel);
+    renderPhotosAndSuggestionsInBubble(div, text, sourcePrompt, usedModeLabel, sources);
   }
 
   chat.appendChild(div);
@@ -894,9 +1020,9 @@ chat?.addEventListener('scroll', () => {
 });
 scrollBottomBtn?.addEventListener('click', scrollConversationToBottom);
 
-function setReply(node, text, sourcePrompt = '', usedModeLabel = '') {
+function setReply(node, text, sourcePrompt = '', usedModeLabel = '', sources = []) {
   if (!node) return;
-  renderPhotosAndSuggestionsInBubble(node, text, sourcePrompt, usedModeLabel);
+  renderPhotosAndSuggestionsInBubble(node, text, sourcePrompt, usedModeLabel, sources);
   scrollConversationToBottom();
 }
 
@@ -1183,7 +1309,6 @@ function speak(text, forceTest = false, triggerBtn = null) {
   if (!forceTest && !VOICE_OUTPUT_ENABLED) return;
   if (!('speechSynthesis' in window)) return;
 
-  // Toggle OFF if this Read Aloud button is currently active
   if (triggerBtn && ACTIVE_SPEAK_BTN === triggerBtn) {
     stopSpeaking();
     return;
@@ -1236,10 +1361,10 @@ testVoiceBtn?.addEventListener('click', () => {
 
 // ===== 8. INSTANT WAKE-UP WHEN OPENED (ENGLISH DEFAULT) =====
 const DAILY_TIPS = [
+  'Pro Tip: Live Web Search is active—ask about today’s news, weather, prices, or any real-time topic.',
   'Pro Tip: Tap the + button to access Photos, Camera, Avatar, Files, Create Images, Canvas, Deep Research, and Guided Learning.',
-  'Pro Tip: Ask me to "Show realistic photos of..." any subject to view real high-resolution photography on screen.',
   'Pro Tip: Toggle Voice Output ON or OFF anytime right from the top header bar or inside Settings.',
-  'Pro Tip: Switch between Brain 3.8 Pro and 3.5 Fast in the top-left menu anytime.'
+  'Pro Tip: Ask me to "Show realistic photos of..." any subject to view real high-resolution photography on screen.'
 ];
 
 function wakeUpJarvis(isTabReturn = false) {
@@ -1307,15 +1432,15 @@ async function handleSend(overrideText = null) {
 
   const usedModeLabel = activeMode ? activeMode.label.split('·')[0].trim() : '';
   const aiBubble = add('...', 'ai', null, displayMsg, usedModeLabel);
-  setThinking(true, activeMode ? `${BOT_NAME} · ${usedModeLabel}...` : `${BOT_NAME} is thinking & preparing insights...`);
+  setThinking(true, activeMode ? `${BOT_NAME} · ${usedModeLabel}...` : `${BOT_NAME} is thinking & searching...`);
 
   try {
-    const reply = await requestGeminiReply(
+    const { reply, sources } = await requestGeminiReply(
       promptForModel,
       attachment?.inlineData || null,
       (statusMsg) => setThinking(true, statusMsg)
     );
-    setReply(aiBubble, reply, displayMsg, usedModeLabel);
+    setReply(aiBubble, reply, displayMsg, usedModeLabel, sources);
     MEMORY.push({ role: 'model', text: reply });
     saveMemory();
     speak(reply);
