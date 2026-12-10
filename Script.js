@@ -10,7 +10,40 @@
   ];
   // Image generation is provider/model dependent on OpenRouter.
   // Active OpenRouter image model. Image requests use this independently of the text-chat model selector.
+  // Cloudflare Workers AI (FLUX.1 Schnell) is tried first through your private Worker proxy.
   var IMAGE_GEN_MODELS = ['google/gemini-3.1-flash-image'];
+  var CF_IMAGE_WORKER_KEY = 'jarvis_cloudflare_image_worker_url_v1';
+  var CF_IMAGE_WORKER_URL = (localStorage.getItem(CF_IMAGE_WORKER_KEY) || '').trim();
+
+  function promptForCloudflareWorker(force) {
+    if (!force && CF_IMAGE_WORKER_URL) return CF_IMAGE_WORKER_URL;
+    var entered = window.prompt('Enter your deployed Cloudflare Worker URL (https://...workers.dev):', CF_IMAGE_WORKER_URL || '');
+    if (entered && /^https:\/\//i.test(entered.trim())) {
+      CF_IMAGE_WORKER_URL = entered.trim().replace(/\/$/, '');
+      localStorage.setItem(CF_IMAGE_WORKER_KEY, CF_IMAGE_WORKER_URL);
+    }
+    return CF_IMAGE_WORKER_URL;
+  }
+
+  async function callCloudflareImage(parts, timeoutMs) {
+    var endpoint = promptForCloudflareWorker(false);
+    if (!endpoint) throw new Error('Cloudflare image service is not configured. Deploy the included cloudflare-worker and enter its workers.dev URL.');
+    var prompt = (parts || []).filter(function(p) { return p && typeof p.text === 'string'; }).map(function(p) { return p.text.trim(); }).filter(Boolean).join('\n\n');
+    if (!prompt) prompt = 'Create an image based on the provided instructions.';
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function(){ controller.abort(); }, timeoutMs || 90000) : null;
+    try {
+      var options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: prompt }) };
+      if (controller) options.signal = controller.signal;
+      var response = await fetch(endpoint + '/generate', options);
+      var data = await response.json().catch(function(){ return {}; });
+      if (!response.ok || !data.image) throw new Error(data.error || ('Cloudflare image request failed (' + response.status + ').'));
+      return { text: '', generatedImages: [{ url: 'data:' + (data.mimeType || 'image/png') + ';base64,' + data.image, caption: 'Generated with Cloudflare Workers AI' }] };
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('Cloudflare image generation timed out.');
+      throw e;
+    } finally { if (timer) clearTimeout(timer); }
+  }
   var DISCOVERED_MODELS = [];
   var DISCOVERED_IMAGE_MODELS = [];
 
@@ -465,10 +498,21 @@
       if (typeof onStatus === 'function') {
         onStatus(effectiveImagePart ? (BOT_NAME + ' is editing your image...') : (BOT_NAME + ' is creating realistic photography...'));
       }
-      // Never send image requests to the selected text model: many chat models cannot return images.
-      var imgPool = IMAGE_GEN_MODELS.slice();
-
+      // Try the user's Cloudflare Workers AI service first (FLUX.1 Schnell).
       var imageErrors = [];
+      if (CF_IMAGE_WORKER_URL || promptForCloudflareWorker(false)) {
+        try {
+          if (typeof onStatus === 'function') onStatus(BOT_NAME + ' is generating with Cloudflare FLUX.1 Schnell...');
+          var cfResult = await callCloudflareImage(currentParts, 90000);
+          if (cfResult && cfResult.generatedImages && cfResult.generatedImages.length) {
+            return { reply: 'Here is the image you requested, Boss.', sources: [], directImages: cfResult.generatedImages };
+          }
+        } catch (cfError) {
+          imageErrors.push('Cloudflare Workers AI: ' + ((cfError && cfError.message) || 'unknown error'));
+        }
+      }
+      // OpenRouter remains as a fallback; it may require paid credits.
+      var imgPool = IMAGE_GEN_MODELS.slice();
       for (var im = 0; im < imgPool.length; im++) {
         try {
           if (typeof onStatus === 'function') onStatus(BOT_NAME + ' is generating with ' + imgPool[im] + '...');
@@ -485,7 +529,7 @@
         }
       }
       var imageFailure = imageErrors.length ? imageErrors[imageErrors.length - 1] : 'No compatible image model was available.';
-      throw new Error('JARVIS could not generate an image. ' + imageFailure + ' Check that the selected OpenRouter model supports image generation and that your OpenRouter account has sufficient credits.');
+      throw new Error('JARVIS could not generate an image. ' + imageFailure + ' Check your Cloudflare Worker URL, Workers AI permission/quota, or OpenRouter fallback credits. Cloudflare FLUX.1 Schnell generates new images; image editing is not enabled in this integration.');
     }
 
     var contents = historySlice.concat([{ role: 'user', parts: currentParts }]);
