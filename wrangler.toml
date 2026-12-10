@@ -1,0 +1,5 @@
+name = "jarvis-image-api"
+main = "cloudflare-worker.js"
+compatibility_date = "2026-12-10"
+
+# Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN as Worker secrets.
